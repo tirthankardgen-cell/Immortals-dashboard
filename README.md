@@ -12,8 +12,11 @@ within a patient record, Vitals, Patient information, Record history, and Transc
 Long histories and transcripts scroll inside their panel. Mobile layouts remain
 readable and adapt to the smaller screen.
 
-The [two-phase project document](docs/PROJECT_UPGRADE_PLAN.md) describes the
-patient monitoring upgrade and the subsequent offline speech upgrade.
+In the complete Immortals workspace, the
+[master project plan](../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md) governs the
+whole project. The [bundled two-phase document](docs/PROJECT_UPGRADE_PLAN.md)
+is a dated website implementation snapshot. The wider master document and Pi
+components are distributed separately from this standalone website repository.
 
 ## Run locally
 
@@ -210,6 +213,8 @@ npm run check
 This runs ESLint, strict TypeScript checking, meaningful Node tests for patient
 association/freshness/signal distinctions/waveform gaps, and a production build.
 Browser QA covers directory navigation, search, pagination, grid view, all patient
-tabs, and responsive layouts. Local captures are in the ignored `output/playwright`
-folder. Deployment credentials, `.env.local`, cached tools, logs, and backups are
-excluded from Git.
+tabs, and responsive layouts. In the complete workspace, retained browser captures
+are grouped under `../artifacts/screenshots/website/playwright` and browser session
+logs under `../artifacts/browser/website-session`. New standalone captures can use
+the ignored `output/playwright` folder. Deployment credentials, `.env.local`,
+cached tools, logs, and backups are excluded from Git.

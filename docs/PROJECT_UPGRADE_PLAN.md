@@ -1,5 +1,11 @@
 # Immortals — Two-Phase Project Upgrade Plan
 
+> Dated website implementation snapshot. In the complete workspace, the
+> [master project plan](../../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md) is the
+> main plan for the whole project. Parent-component links below apply to that
+> workspace; those components and the master are distributed separately from
+> this standalone website repository.
+
 **Temporary access update — 12 November 2026:** Patient documents and their
 subcollections are publicly readable without sign-in at the owner's request.
 New patient registration is also available without sign-in, using the sender v2
@@ -53,8 +59,8 @@ names remain distinct. Submission and monitoring-session IDs are separate UUIDs.
 The laptop parent folder is unchanged. New releases are in `Sender_v2` and
 `Receiver_v2`; deployed folders are `/home/pi/Desktop/Immortals_Monitor_v2` and
 `/home/pi/Desktop/Immortals_Receiver_v2`. Original versions are preserved. See
-[sender v2](Sender_v2/README.md), [gateway v2](Receiver_v2/README.md), and
-[patient protocol](Sender_v2/ZIGBEE_PROTOCOL.md).
+[sender v2](../../Sender_v2/README.md), [gateway v2](../../Receiver_v2/README.md), and
+[patient protocol](../../Sender_v2/ZIGBEE_PROTOCOL.md).
 
 Persistent outboxes retain patient association and original capture times.
 Gateway acceptance means durable local storage; Firebase completion is a
@@ -103,9 +109,9 @@ The current source and release notes describe:
 - **Current transport:** a live Zigbee protocol with independent acquisition,
   radio, and display workers, plus explicit freshness and signal-quality handling.
 
-See [Sender project](Sender/project.md), [Receiver project](Receiver/project.md),
-[current release notes](Receiver/UPGRADE_NOTES.md), and
-[current Zigbee protocol](Receiver/ZIGBEE_PROTOCOL.md) for the existing implementation.
+See [Sender project](../../Sender/project.md), [Receiver project](../../Receiver/project.md),
+[current release notes](../../Receiver/UPGRADE_NOTES.md), and
+[current Zigbee protocol](../../Receiver/ZIGBEE_PROTOCOL.md) for the existing implementation.
 
 ## Phase 1 — Patient UI, Firebase gateway, and website
 
@@ -126,7 +132,7 @@ environmental cards along the right edge. It uses Demo Patient / DEMO-001
 placeholders. The MLX90614 surface measurement appears under patient vitals as
 body temperature, explicitly labelled infrared surface. This deployed layout
 increment precedes the patient-selection/registration and Firebase work below.
-See [sender UI release notes](Sender/UI_UPDATE_NOTES.md) for verification.
+See [sender UI release notes](../../Sender/UI_UPDATE_NOTES.md) for verification.
 
 ### 1. Target architecture
 
