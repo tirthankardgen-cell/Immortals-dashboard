@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }, { url: '/favicon.png', type: 'image/png', sizes: '32x32' }] },
   robots: { index: false, follow: false },
 };
-export const viewport: Viewport = { themeColor: '#0b1321', colorScheme: 'dark' };
+export const viewport: Viewport = { themeColor: '#132b2c', colorScheme: 'light' };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="en"><body><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
     '@context': 'https://schema.org', '@type': 'WebSite', name: 'Immortals Dashboard', url: SITE_URL, description: SITE_DESCRIPTION,

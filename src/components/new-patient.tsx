@@ -9,14 +9,14 @@ import { useWorkspace } from './workspace-provider';
 
 export function NewPatient() {
   const router = useRouter(), { preview, href, online } = useWorkspace();
-  const [name, setName] = useState(''), [age, setAge] = useState(''), [sex, setSex] = useState('');
+  const [name, setName] = useState(''), [age, setAge] = useState(''), [sex, setSex] = useState(''), [mobile, setMobile] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (preview || busy) return;
     setError('');
     try {
-      const input = validatePatientInput({ name, age: age.trim() ? Number(age) : Number.NaN, sex });
+      const input = validatePatientInput({ name, age: age.trim() ? Number(age) : Number.NaN, sex, mobile_number: mobile });
       if (!online) throw new Error('Connect to the internet to register this patient.');
       setBusy(true);
       const patient = await registerPatient(input);
@@ -44,6 +44,7 @@ export function NewPatient() {
             <div className="field"><label htmlFor="patient-age">Age (years)</label><input id="patient-age" required type="number" min={0} max={130} step={1} inputMode="numeric" value={age} onChange={event => setAge(event.target.value)} placeholder="0–130"/></div>
             <div className="field"><label htmlFor="patient-sex">Sex</label><select id="patient-sex" required value={sex} onChange={event => setSex(event.target.value)}><option value="" disabled>Select an option</option>{PATIENT_SEXES.map(value => <option key={value}>{value}</option>)}</select></div>
           </div>
+          <div className="field"><label htmlFor="patient-mobile">Mobile number</label><input id="patient-mobile" type="tel" autoComplete="tel" required maxLength={28} value={mobile} onChange={event => setMobile(event.target.value)} placeholder="Include country code if available"/></div>
           <div className="registration-note">Vitals will appear in this record after the sender and gateway save measurements for this patient.</div>
           <button className="button primary w-full mt-6" type="submit">{busy ? <LoaderCircle size={15} className="animate-spin"/> : <UserRoundPlus size={15}/>} {busy ? 'Creating patient…' : 'Create patient'}</button>
         </fieldset>

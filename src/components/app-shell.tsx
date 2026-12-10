@@ -1,69 +1,40 @@
 'use client';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Activity, AudioLines, ChevronRight, CircleHelp, Clock3, Cloud, FileText, Menu, UserRoundPlus, UsersRound, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
+import { Activity, ArrowLeft, AudioLines, ChevronRight, ClipboardList, HeartPulse, Menu, UserRound, UserRoundPlus, UsersRound, X } from 'lucide-react';
 import { useCloudStatus } from '@/lib/use-cloud-status';
 import { useWorkspace } from './workspace-provider';
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { preview, href } = useWorkspace();
-  const cloud = useCloudStatus();
-  const path = usePathname();
-  const params = useSearchParams(), patientPage = path.startsWith('/patients/') && path !== '/patients/new';
-  const pageClass = path === '/' ? 'directory-page' : path === '/patients/new' ? 'registration-page' : patientPage ? 'patient-page' : 'other-page';
-  const [menu, setMenu] = useState(false), [help, setHelp] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (help) dialog.current?.showModal(); else dialog.current?.close(); }, [help]);
+  const { preview, href } = useWorkspace(), cloud = useCloudStatus(), path = usePathname();
+  const patientPage = path.startsWith('/patients/') && path !== '/patients/new';
+  const [menu, setMenu] = useState(false);
+  const close = () => setMenu(false);
   return <>
     <a className="skip-link" href="#main-content">Skip to content</a>
-    {menu && <button className="scrim" aria-label="Close navigation" onClick={() => setMenu(false)}/>}
-    <aside className={`sidebar ${menu ? 'open' : ''}`} aria-label="Main navigation">
-      <Link href={href('/')} className="brand" onClick={() => setMenu(false)} aria-label="Immortals patient directory">
-        <div className="brand-mark"><Activity size={29} strokeWidth={1.7}/></div>
-        <div><div className="brand-word">IMMORTALS</div><div className="brand-sub">PATIENT MONITORING</div></div>
-      </Link>
-      <nav className="sidebar-nav"><div className="nav-label">WORKSPACE</div>
-        <Link href={href('/')} className={`nav-item ${path === '/' ? 'active' : ''}`} onClick={() => setMenu(false)}>
-          <UsersRound size={17}/><span>Patient directory</span><ChevronRight size={13} className="ml-auto"/>
-        </Link>
-        <Link href={href('/patients/new')} className={`nav-item ${path === '/patients/new' ? 'active' : ''}`} onClick={() => setMenu(false)}><UserRoundPlus size={17}/><span>New patient</span></Link>
-        {patientPage && <><div className="nav-label patient-nav-label">CURRENT PATIENT</div>{[
-          { key: 'overview', label: 'Vitals', icon: Activity }, { key: 'information', label: 'Patient information', icon: FileText },
-          { key: 'history', label: 'Record history', icon: Clock3 }, { key: 'transcripts', label: 'Transcripts', icon: AudioLines },
-        ].map(item => <Link key={item.key} href={href(`${path}?section=${item.key}`)} className={`nav-item ${(params.get('section') ?? 'overview') === item.key ? 'active' : ''}`} onClick={() => setMenu(false)}><item.icon size={17}/><span>{item.label}</span></Link>)}</>}
+    {menu && <button className="scrim" aria-label="Close navigation" onClick={close}/>}
+    <aside className={'sidebar' + (menu ? ' open' : '')} aria-label="Main navigation">
+      <Link href={href('/')} className="brand" onClick={close}><span className="brand-mark"><Activity size={26}/></span>Immortals</Link>
+      <nav><span className="nav-label">Workspace</span>
+        <Link className={'nav-item' + (path === '/' ? ' active' : '')} href={href('/')} onClick={close}><UsersRound size={18}/>Patient directory</Link>
+        <Link className={'nav-item' + (path === '/patients/new' ? ' active' : '')} href={href('/patients/new')} onClick={close}><UserRoundPlus size={18}/>New patient</Link>
+        {patientPage && <><span className="nav-label">Patient record</span>{[
+          { id: 'information', label: 'Patient profile', icon: UserRound }, { id: 'overview', label: 'Latest readings', icon: HeartPulse },
+          { id: 'history', label: 'Visit history', icon: ClipboardList }, { id: 'transcripts', label: 'Transcription', icon: AudioLines },
+        ].map(item => <a key={item.id} className="nav-item" href={'#' + item.id} onClick={close}><item.icon size={17}/>{item.label}</a>)}</>}
       </nav>
-      <div className="side-bottom">
-        <button className="nav-item" onClick={() => { setHelp(true); setMenu(false); }}><CircleHelp size={17}/>About monitoring</button>
-        <div className="side-note"><div className="flex items-center gap-2 text-[10px]"><Cloud size={14} className="mint"/>One connected workspace</div>
-          <p>Patient profiles, sensor readings, and conversations in one place.</p></div>
-        <div className="eyebrow mt-6 px-2" style={{ fontSize: 8 }}>IMMORTALS · CARE PLATFORM</div>
-      </div>
+      {patientPage && <Link href={href('/')} onClick={close} className="nav-return"><ArrowLeft size={15}/>Back to directory</Link>}
     </aside>
     <div className="workspace">
-      <header className="topbar">
-        <div className="flex items-center gap-3"><button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label="Open navigation"><Menu size={18}/></button>
-          <div className="breadcrumbs"><span className="workspace-crumb">Workspace</span><ChevronRight size={12} className="workspace-crumb"/>
-            <Link href={href('/')}>Patients</Link>{path.startsWith('/patients/') && <><ChevronRight size={12}/><strong>{path === '/patients/new' ? 'New patient' : 'Patient record'}</strong></>}
-          </div>
-        </div>
-        <div className="top-actions">
-          <span className="cloud-status" role="status" title={cloud.message} aria-label={`Firebase: ${cloud.label}`}><span className="connection-dot" style={{ background: cloud.color }}/>{cloud.label}</span>
-        </div>
+      <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X size={18}/> : <Menu size={18}/>}</button>
+        <span>Workspace</span><ChevronRight size={13}/><Link href={href('/')}>Patients</Link>
+        {path !== '/' && <><ChevronRight size={13}/><strong>{patientPage ? 'Patient record' : 'New patient'}</strong></>}</div>
+        <span className="cloud-status" role="status" title={cloud.message}><i style={{ background: cloud.color }}/>{cloud.label}</span>
       </header>
-      {preview && <div className="preview-notice" role="status"><span className="status-pill sample">Preview</span>
-        Fictional patient records and sample measurements. This workspace is separate from live data.</div>}
-      <main className="page" id="main-content"><div className={`page-content ${pageClass}`}>{children}</div><footer className="workspace-footer">
-        <span>Immortals patient monitoring</span><span>{preview ? 'Sample data · Interface preview' : 'Zigbee gateway → cloud records → your workspace'}</span>
-      </footer></main>
+      {preview && <div className="preview-notice">Preview workspace <span>·</span> Fictional patient data</div>}
+      <main id="main-content" className="page">{children}</main>
+      <footer className="workspace-footer"><Activity size={15}/> Immortals <span>Patient monitoring</span></footer>
     </div>
-    <dialog ref={dialog} className="modal" onCancel={() => setHelp(false)} onClick={event => { if (event.target === dialog.current) setHelp(false); }}
-      style={{ color: 'var(--ink)' }} aria-labelledby="guide-title">
-      <div className="flex justify-between items-center"><Activity className="mint" size={24}/><button className="icon-button" aria-label="Close guide" onClick={() => setHelp(false)}><X size={17}/></button></div>
-      <h2 id="guide-title">A clear view of each patient.</h2><p>Select a patient to see their profile, vitals, environmental readings, history, and available speaker-labelled transcripts.</p>
-      <p>Body temperature is the infrared surface measurement. Signal quality and timestamps help you understand whether a reading is current. Older readings are available in Record history.</p>
-      <p>Preview records are fictional. Live records come from your receiving gateway’s cloud database.</p>
-      <button className="button primary mt-3" onClick={() => setHelp(false)}>Got it</button>
-    </dialog>
   </>;
 }

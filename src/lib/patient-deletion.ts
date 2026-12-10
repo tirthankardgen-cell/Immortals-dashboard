@@ -5,7 +5,7 @@ export async function deletePatient(patientId: string, db: Firestore = getFireba
   if (!patientId || patientId.includes('/') || patientId.length > 256) throw new Error('Invalid patient ID.');
   // Firestore does not delete subcollections when their parent is removed.
   // Clear the gateway's record collections before deleting the patient profile.
-  for (const records of ['monitoring', 'readings', 'sessions', 'transcripts']) {
+  for (const records of ['monitoring', 'readings', 'sessions', 'transcripts', 'care_events']) {
     const target = collection(db, 'patients', patientId, records);
     for (;;) {
       const snapshot = await getDocs(query(target, limit(200)));

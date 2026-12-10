@@ -5,8 +5,8 @@ import { useWorkspace } from '@/components/workspace-provider';
 import { dataError, getFirebase } from './firebase';
 
 export function useCloudStatus() {
-  const { preview, online, refreshKey, user } = useWorkspace();
-  const key = `${refreshKey}:${user?.uid ?? 'anonymous'}`;
+  const { preview, online, refreshKey } = useWorkspace();
+  const key = `${refreshKey}`;
   const [state, setState] = useState({ key: '', label: 'Connecting', message: 'Connecting to Firebase' });
   useEffect(() => {
     if (preview) return;

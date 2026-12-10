@@ -1,4 +1,5 @@
 import type { Patient, Reading, Transcript } from './model';
+import { normalizeCare, normalizeSession } from './patient-history';
 
 // Fictional, static preview fixtures. They never write to Firebase or appear as live readings.
 const captured = Date.parse('2026-11-11T14:42:00Z');
@@ -8,7 +9,7 @@ export const previewPatients: Patient[] = names.map((name, i) => ({
   id: `DEMO-${String(i+1).padStart(3, '0')}`, name, age: [32, 28, 46, 37, 54, 25, 41, 30][i],
   sex: i % 2 === 0 ? 'Male' : 'Female', registeredAt: captured - (i+1)*86400000,
   deviceId: i < 3 ? `DEMO-SENDER-${i+1}` : null, ward: ['A', 'A', 'B', 'B', 'C', 'A', 'B', 'C'][i],
-  bed: String(i+1).padStart(2, '0'), clinician: 'Sample clinician', contact: null,
+  bed: String(i+1).padStart(2, '0'), clinician: 'Sample clinician', contact: null, mobile: i === 0 ? '+1 202 555 0143' : null,
   notes: 'Fictional record for interface preview. Measurements and waveforms are sample data.',
 }));
 function makeWave(kind: 'pulse' | 'ecg') {
@@ -24,11 +25,11 @@ function makeWave(kind: 'pulse' | 'ecg') {
   return { times: pairs.map(pair => pair[0]), values: pairs.map(pair => pair[1]),
     unit: kind === 'ecg' ? 'mV at ADC' : 'relative amplitude', clear: false };
 }
-export function previewReading(patientId: string): Reading | null {
+function makeReading(patientId: string): Reading | null {
   const index = previewPatients.findIndex(patient => patient.id === patientId);
   if (index < 0 || index > 4) return null;
   return {
-    id: 'sample-latest', patientId, sessionId: `DEMO-SESSION-${index+1}`,
+    id: 'sample-reading-0', submissionId: 'sample-reading-0', recordingMode: 'submitted_snapshot', patientId, sessionId: `DEMO-SESSION-${index+1}`,
     deviceId: `DEMO-SENDER-${index+1}`, capturedAt: captured-index*120000,
     receivedAt: captured+500, uploadedAt: captured+800,
     sensors: {
@@ -42,19 +43,49 @@ export function previewReading(patientId: string): Reading | null {
     }, waveforms: { pulse: makeWave('pulse'), ecg: makeWave('ecg') },
   };
 }
-export function previewHistory(patientId: string): Reading[] {
+function makeHistory(patientId: string): Reading[] {
   const reading = previewReading(patientId);
-  return reading ? Array.from({ length: 7 }, (_, i) => ({ ...reading, id: `sample-reading-${i}`,
-    capturedAt: captured-i*60000, sensors: { ...reading.sensors,
+  if (reading && !reading.sensors.pulse) return [reading];
+  return reading ? Array.from({ length: 2 }, (_, i) => ({ ...reading, id: 'sample-reading-'+i, submissionId: 'sample-reading-'+i, sessionId: i ? 'DEMO-EARLIER' : reading.sessionId,
+    capturedAt: reading.capturedAt! - i * 86400000, receivedAt: reading.receivedAt! - i * 86400000, uploadedAt: reading.uploadedAt! - i * 86400000, sensors: { ...reading.sensors,
       pulse: { ...reading.sensors.pulse!, values: { ...reading.sensors.pulse!.values,
         heart_rate_bpm: 76+[0, 2, -1, 3, 1, -2, 0][i] } } } })) : [];
 }
-export function previewTranscripts(patientId: string): Transcript[] {
-  return patientId === 'DEMO-001' ? [{ id: 'sample-transcript', patientId,
-    sessionId: 'DEMO-SESSION-1', startedAt: captured-180000, language: 'English',
-    model: 'whisper.cpp base · sample', segments: [
+function makeTranscripts(patientId: string): Transcript[] {
+  return ['DEMO-001','DEMO-006'].includes(patientId) ? [{ id: 'sample-transcript', patientId,
+    sessionId: patientId === 'DEMO-006' ? 'DEMO-SPEECH' : 'DEMO-SESSION-1', startedAt: captured-180000, language: 'English, বাংলা, हिन्दी',
+    model: 'Sample transcription', segments: [
       { startMs: 0, endMs: 3800, speakerId: 'Speaker 1', text: 'Please keep your hand relaxed while we take the readings.' },
       { startMs: 4600, endMs: 7400, speakerId: 'Speaker 2', text: 'Okay, I am ready.' },
-      { startMs: 8100, endMs: 11600, speakerId: 'Speaker 1', text: 'Thank you. We will finish in a moment.' },
+      { startMs: 8100, endMs: 11600, speakerId: 'Speaker 1', text: 'ধন্যবাদ। धन्यवाद। Thank you.' },
     ] }] : [];
 }
+
+// Build fictional signals once. The live directory never synthesizes a waveform for a cloud record.
+const readings = new Map(previewPatients.map(p => [p.id, makeReading(p.id)]));
+const single = readings.get('DEMO-005');
+if (single) { single.sensors = { mlx: single.sensors.mlx }; single.waveforms = {}; }
+export const previewReading = (id: string) => readings.get(id) ?? null;
+const histories = new Map(previewPatients.map(p => [p.id, makeHistory(p.id)]));
+if (single) histories.set(single.patientId, [single]);
+export const previewHistory = (id: string) => histories.get(id) ?? [];
+const transcripts = new Map(previewPatients.map(p => [p.id, makeTranscripts(p.id)]));
+export const previewTranscripts = (id: string) => transcripts.get(id) ?? [];
+const sampleCare = [
+  ['checkup','Routine monitoring visit and review of recorded symptoms.'],
+  ['recommended','A follow-up measurement was recommended by the reviewing clinician.'],
+  ['not_recommended','An additional measurement during this visit was not recommended.'],
+  ['ai_suggestion','Review the prior reading alongside the operator’s recorded observations.'],
+  ['treatment_done','The clinician documented completion of the scheduled dressing change.'],
+  ['treatment_not_done','The planned second dressing was deferred until follow-up.'],
+].map(([category, text], i) => normalizeCare('DEMO-001', 'sample-care-' + i, {
+  category, text, captured_at: captured + i * 1000, monitoring_session_id: 'DEMO-SESSION-1',
+  recorded_by: category === 'ai_suggestion' ? null : 'Sample clinician', model: category === 'ai_suggestion' ? 'Demo model' : null,
+  review_status: category === 'ai_suggestion' ? 'Awaiting clinician review' : null,
+  source_refs: category === 'ai_suggestion' ? ['sample-reading-0', 'sample-transcript'] : [],
+})!);
+export const previewCare = (id: string) => id === 'DEMO-001' ? sampleCare : [];
+const sampleSessions = [normalizeSession('DEMO-001', 'DEMO-SESSION-1', {
+  started_at: captured - 300000, ended_at: captured + 600000, device_id: 'DEMO-SENDER-1',
+})!];
+export const previewSessions = (id: string) => id === 'DEMO-001' ? sampleSessions : [];

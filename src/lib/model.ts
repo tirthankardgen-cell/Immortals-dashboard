@@ -1,23 +1,27 @@
 export type SensorName = 'pulse' | 'ecg' | 'mlx' | 'dht' | 'bmp';
 export type Values = Record<string, number | string | boolean | null>;
-export type Sensor = { status: string; ageSeconds: number | null; values: Values };
-export type Waveform = { times: number[]; values: number[]; unit: string; clear: boolean };
+export type Sensor = { status: string; ageSeconds: number | null; capturedAt?: number | null; values: Values };
+export type Waveform = { times: number[]; values: number[]; unit: string; clear: boolean; status?: string };
 export type Patient = {
   id: string; displayId?: string; name: string; age: number | null; sex: string;
   registeredAt: number | null; deviceId: string | null; ward: string | null;
-  bed: string | null; clinician: string | null; contact: string | null; notes: string | null;
+  bed: string | null; clinician: string | null; contact: string | null; mobile?: string | null; photo?: string | null; notes: string | null;
 };
 export type Reading = {
   id: string; patientId: string; sessionId: string | null; deviceId: string | null;
   capturedAt: number | null; receivedAt: number | null; uploadedAt: number | null;
-  sensors: Partial<Record<SensorName, Sensor>>;
+  sensors: Record<string, Sensor | undefined>;
+  units?: Record<string, string>; submissionId?: string | null; sequence?: number | null;
+  radioSession?: string | null; ecgEnabled?: boolean | null; tab?: { kind: string; text: string | null };
   waveforms: Partial<Record<'pulse' | 'ecg', Waveform>>;
   recordingMode?: string;
 };
 export type Transcript = {
   id: string; patientId: string; sessionId: string | null; startedAt: number | null;
-  language: string | null; model: string | null;
-  segments: { startMs: number; endMs: number; speakerId: string; text: string }[];
+  language: string | null; model: string | null; endedAt?: number | null; deviceId?: string | null;
+  quality?: string | null; review?: string | null; diarization?: string | null; version?: string | null;
+  receivedAt?: number | null; uploadedAt?: number | null; fullText?: string | null;
+  segments: { startMs: number | null; endMs: number | null; speakerId: string; text: string; quality?: string | null }[];
 };
 export type MonitoringState = 'monitoring' | 'recorded' | 'stale' | 'waiting' | 'unknown';
 
@@ -53,52 +57,86 @@ export function normalizePatient(id: string, data: unknown): Patient {
     registeredAt: timestamp(item.created_at), deviceId: text(item.device_id),
     ward: text(profile.ward ?? item.ward), bed: text(profile.bed ?? item.bed),
     clinician: text(profile.clinician ?? profile.assigned_clinician),
-    contact: text(profile.contact ?? profile.contact_information), notes: text(profile.notes),
+    mobile: text(item.mobile_number ?? profile.mobile_number),
+    photo: imageUrl(profile.photo_url), contact: text(profile.contact ?? profile.contact_information), notes: text(profile.notes),
   };
 }
 export function normalizeReading(patientId: string, id: string, data: unknown): Reading | null {
   const item = record(data);
   if (text(item.patient_id) && item.patient_id !== patientId) return null;
   const sensors: Reading['sensors'] = {}, waves: Reading['waveforms'] = {};
-  const rawSensors = record(item.sensors);
-  for (const name of ['pulse', 'ecg', 'mlx', 'dht', 'bmp'] as const) {
-    if (!(name in rawSensors)) continue;
-    const state = record(rawSensors[name]), values: Values = {};
-    for (const [key, value] of Object.entries(record(state.values))) {
-      values[key] = typeof value === 'number' ? finite(value)
-        : typeof value === 'string' || typeof value === 'boolean' ? value : null;
-    }
-    const age = finite(state.age_seconds);
-    sensors[name] = { status: text(state.status) ?? 'Status unavailable',
+  const rawSensors = record(item.sensors), module1 = record(item.module1), module3 = record(item.module3);
+  const units = Object.fromEntries(Object.entries(record(item.units)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  for (const [name, raw] of Object.entries({ ...rawSensors, ...module1 })) {
+    const state = record(raw);
+    if (!Object.keys(state).length) continue;
+    const values = scalarValues(record(state.values)), age = finite(state.age_seconds);
+    sensors[name] = { status: text(state.status) ?? 'Status unavailable', capturedAt: timestamp(state.captured_at),
       ageSeconds: age !== null && age >= 0 ? age : null, values };
   }
+  const gaps = finite(module1.ecg_missing_frames);
+  if (gaps !== null && sensors.ecg) sensors.ecg.values.missing_frames = gaps;
+  for (const name of ['weight', 'height']) {
+    const state = record(module3[name]);
+    if (!Object.keys(state).length) continue;
+    const { status, unit, observed_at, value, ...metadata } = state;
+    sensors[name] = { status: text(status) ?? 'Status unavailable', ageSeconds: null, capturedAt: timestamp(observed_at),
+      values: { [name]: finite(value), ...scalarValues(metadata) } };
+    units[name] = text(unit) ?? (name === 'weight' ? 'kg' : 'mm');
+  }
+  const scaleMeta = scalarValues(Object.fromEntries(Object.entries(module3).filter(([key]) => key !== 'weight' && key !== 'height')));
+  if (Object.keys(scaleMeta).length) sensors.scale = { status: 'Station metadata', ageSeconds: null, values: scaleMeta };
   const rawWaves = record(item.waveforms);
   for (const name of ['pulse', 'ecg'] as const) {
     if (!(name in rawWaves)) continue;
     const raw = record(rawWaves[name]);
     const times = Array.isArray(raw.time_offset_ms) ? raw.time_offset_ms : [];
     const values = Array.isArray(raw.values) ? raw.values : [];
-    const pairs = times.length === values.length ? times.map((time, i) => [finite(time), finite(values[i])])
-      .filter((pair): pair is [number, number] => pair[0] !== null && pair[1] !== null)
-      .slice(-4000) : [];
-    waves[name] = { times: pairs.map(pair => pair[0]), values: pairs.map(pair => pair[1]),
-      unit: text(raw.unit) ?? (name === 'ecg' ? 'mV at ADC' : 'relative amplitude'), clear: raw.clear === true };
+    const validLength = times.length === values.length;
+    waves[name] = { times: validLength ? times.map(v => finite(v) ?? NaN) : [],
+      values: validLength ? values.map(v => finite(v) ?? NaN) : [],
+      unit: text(raw.unit) ?? (name === 'ecg' ? 'mV at ADC' : 'relative amplitude'),
+      status: text(raw.status) ?? undefined, clear: raw.clear === true || (name === 'ecg' && item.ecg_enabled === false) };
   }
+  const tab = record(item.module2);
   return { id, patientId, sessionId: text(item.monitoring_session_id), deviceId: text(item.device_id ?? item.sender_id),
     capturedAt: timestamp(item.captured_at ?? item.timestamp), receivedAt: timestamp(item.received_at),
-    uploadedAt: timestamp(item.uploaded_at), sensors, waveforms: waves, recordingMode: text(item.recording_mode) ?? undefined };
+    uploadedAt: timestamp(item.uploaded_at), sensors, units, sequence: finite(item.sequence), radioSession: text(item.session_id),
+    ecgEnabled: typeof item.ecg_enabled === 'boolean' ? item.ecg_enabled : null, submissionId: text(item.reading_id),
+    tab: text(tab.kind) ? { kind: String(tab.kind), text: text(record(tab.data).text) } : undefined,
+    waveforms: waves, recordingMode: text(item.recording_mode) ?? undefined };
 }
+
+function scalarValues(raw: Record<string, unknown>): Values {
+  return Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, typeof value === 'number' ? finite(value)
+    : typeof value === 'string' || typeof value === 'boolean' ? value : null]));
+}
+
+export function imageUrl(raw: unknown): string | null {
+  const value = text(raw);
+  if (!value) return null;
+  try {
+    const url = new URL(value, 'https://local.invalid');
+    if (value.startsWith('/') && url.origin === 'https://local.invalid') return url.pathname + url.search;
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+  } catch { return null; }
+}
+
 export function normalizeTranscript(patientId: string, id: string, data: unknown): Transcript | null {
   const item = record(data);
   if (text(item.patient_id) && item.patient_id !== patientId) return null;
   const segments = (Array.isArray(item.segments) ? item.segments : []).flatMap(value => {
     const segment = record(value), content = text(segment.text);
     const startMs = finite(segment.start_ms), endMs = finite(segment.end_ms);
-    return content && startMs !== null && endMs !== null && startMs >= 0 && endMs >= startMs
-      ? [{ startMs, endMs, speakerId: text(segment.speaker_id) ?? 'Unknown speaker', text: content }] : [];
-  }).sort((a, b) => a.startMs - b.startMs);
-  return { id, patientId, sessionId: text(item.monitoring_session_id), startedAt: timestamp(item.started_at),
-    language: text(item.language), model: text(item.transcription_model), segments };
+    const untimed = segment.start_ms == null && segment.end_ms == null;
+    return content && (untimed || (startMs !== null && endMs !== null && startMs >= 0 && endMs >= startMs))
+      ? [{ startMs, endMs, speakerId: text(segment.speaker_id) ?? 'Unknown speaker', text: content, quality: text(segment.quality) }] : [];
+  }).sort((a, b) => (a.startMs ?? Infinity) - (b.startMs ?? Infinity));
+  return { id, patientId, sessionId: text(item.monitoring_session_id), startedAt: timestamp(item.started_at ?? item.captured_at),
+    language: text(item.language), model: text(item.transcription_model ?? item.model), version: text(item.model_version),
+    quality: text(item.quality), review: text(item.review_status), diarization: text(item.diarization_model),
+    endedAt: timestamp(item.ended_at), receivedAt: timestamp(item.received_at), uploadedAt: timestamp(item.uploaded_at),
+    deviceId: text(item.device_id), fullText: text(item.text), segments };
 }
 export function monitoringState(reading: Reading | null, now: number): MonitoringState {
   if (!reading) return 'waiting';
@@ -131,19 +169,4 @@ export function formatTime(value: number | null, includeDate = false): string {
     ...(includeDate ? { day: '2-digit', month: 'short', year: 'numeric' } : {}),
     hour: '2-digit', minute: '2-digit', hour12: false }).format(value);
 }
-export function waveformPath(wave: Waveform | undefined, kind: 'pulse' | 'ecg', width = 600, height = 150): string {
-  if (!wave || wave.clear || wave.values.length < 4 || wave.times.length !== wave.values.length) return '';
-  const pairs = wave.times.map((time, i) => [time, wave.values[i]])
-    .filter(([time, value]) => time >= -8000 && time <= 0 && Number.isFinite(value))
-    .sort((a, b) => a[0] - b[0]);
-  if (pairs.length < 4) return '';
-  let low = Infinity, high = -Infinity;
-  for (const [, value] of pairs) { low = Math.min(low, value); high = Math.max(high, value); }
-  const padding = Math.max(.05, (high-low)*.15);
-  low -= padding; high += padding;
-  return pairs.map(([time, value], i) => {
-    const gap = i === 0 || time - pairs[i-1][0] > (kind === 'ecg' ? 24 : 100) || time === pairs[i-1]?.[0];
-    const px = width*(time+8000)/8000, py = height*(1-(value-low)/(high-low));
-    return `${gap ? 'M' : 'L'}${px.toFixed(2)},${py.toFixed(2)}`;
-  }).join(' ');
-}
+export { waveformPath } from './trace.ts';

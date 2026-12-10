@@ -7,7 +7,8 @@ service cloud.firestore {
     function validProfile(data, patientId) {
       return patientId.matches('IMM-[0-9]{8}-57454201-([0-9]{5}|[1-9][0-9]{5,8})')
         && data.keys().hasAll(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at'])
-        && data.keys().hasOnly(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at'])
+        && data.keys().hasOnly(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at', 'mobile_number'])
+        && (!('mobile_number' in data) || (data.mobile_number is string && data.mobile_number.matches('[+]?[0-9]{7,15}')))
         && data.patient_id == patientId && data.patient_code == patientId
         && data.patient_uuid is string
         && data.patient_uuid.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')

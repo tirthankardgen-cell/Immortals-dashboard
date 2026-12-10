@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { LoaderCircle, ShieldCheck, UsersRound } from 'lucide-react';
+import { LoaderCircle, UsersRound } from 'lucide-react';
 import { useWorkspace } from './workspace-provider';
 import type { DataError } from '@/lib/firebase';
 
 export function StatusPill({ status }: { status: string }) {
   const labels: Record<string, string> = { sample: 'Sample data', monitoring: 'Monitoring',
-    recorded: 'Recorded', stale: 'No recent data', waiting: 'No session', unknown: 'Checking' };
+    recorded: 'Recorded', stale: 'No recent data', waiting: 'No readings', unknown: 'Checking' };
   return <span className={`status-pill ${status}`}><span />{labels[status] ?? status}</span>;
 }
 export function DataMessage({ error, empty = false, missing = false }: {
@@ -14,9 +14,9 @@ export function DataMessage({ error, empty = false, missing = false }: {
 }) {
   const { refresh, href } = useWorkspace();
   return <div className="empty" role={error ? 'status' : undefined}>
-    <div className="empty-symbol">{error?.kind === 'access' ? <ShieldCheck size={25}/> : <UsersRound size={25}/>}</div>
+    <div className="empty-symbol"><UsersRound size={25}/></div>
     <h2>{missing ? 'Patient not found' : empty ? 'Your patient directory starts here'
-      : error?.kind === 'access' ? 'Patient access is protected' : 'Let’s connect your patient records'}</h2>
+      : 'Patient records unavailable'}</h2>
     <p>{missing ? 'This patient record is not available in the selected workspace.'
       : empty ? 'Create a patient record here, or choose one saved by your gateway. Select a name to open the complete record.'
       : error?.message ?? 'Your records are not available yet.'}</p>

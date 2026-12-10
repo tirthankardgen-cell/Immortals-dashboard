@@ -1,7 +1,7 @@
 export const PATIENT_SEXES = ['Female', 'Male', 'Other', 'Prefer not to say'] as const;
 // Separate registrar namespace; sender v2 uses its XBee address suffix.
 export const WEBSITE_REGISTRAR = '57454201';
-export type PatientInput = { name: string; age: number; sex: string };
+export type PatientInput = { name: string; age: number; sex: string; mobile_number?: string };
 export type PatientProfile = PatientInput & {
   patient_id: string; patient_code: string; patient_uuid: string;
   created_at: string; age_recorded_at: string;
@@ -14,7 +14,11 @@ export function validatePatientInput(input: PatientInput): PatientInput {
   if (!Number.isInteger(input.age) || input.age < 0 || input.age > 130)
     throw new Error('Age must be a whole number from 0 to 130.');
   if (!PATIENT_SEXES.some(sex => sex === input.sex)) throw new Error('Choose a sex option.');
-  return { name: input.name.trim(), age: input.age, sex: input.sex };
+  const mobile = input.mobile_number?.trim().replace(/[\s()-]/g, '');
+  if (mobile !== undefined && !/^\+?[0-9]{7,15}$/.test(mobile))
+    throw new Error('Enter a mobile number with 7 to 15 digits, including the country code if available.');
+  return { name: input.name.trim(), age: input.age, sex: input.sex,
+    ...(mobile === undefined ? {} : { mobile_number: mobile }) };
 }
 
 export function registrationPrefix(now: Date): string {
