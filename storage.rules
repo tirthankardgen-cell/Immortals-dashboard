@@ -1,29 +1,7 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    match /patients/{patientId}/images/{objects=**} {
-      allow list: if true;
-    }
-    match /patients/{patientId}/images/{imageId} {
-        function acceptingUploads() {
-          let patient = /databases/(default)/documents/patients/$(patientId);
-          return firestore.exists(patient) && !firestore.get(patient).data.get('image_uploads_closed', false);
-        }
-        function validImage() {
-          let m = request.resource.metadata;
-          return request.resource.size > 0 && request.resource.size <= 8 * 1024 * 1024
-            && request.resource.contentType in ['image/jpeg','image/png','image/webp']
-            && m.operator is string && m.operator.matches('[^\\x00-\\x1F]{1,80}') && m.operator.matches('.*[^ ].*')
-            && m.caption is string && m.caption.size() <= 200 && m.session_id is string && m.session_id.size() <= 256
-            && (m.captured_at == '' || m.captured_at.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z'))
-            && ((imageId == 'portrait' && m.kind == 'portrait' && m.session_id == '')
-              || (imageId.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')
-                && m.kind in ['prescription','injury']));
-        }
-        allow get: if true;
-        allow create: if validImage() && acceptingUploads();
-        allow update: if imageId == 'portrait' && validImage() && acceptingUploads();
-        allow delete: if firestore.get(/databases/(default)/documents/patients/$(patientId)).data.get('image_uploads_closed', false);
-    }
+    // Each original is served by a session- and grant-checked website request.
+    match /{object=**} { allow read, write: if false; }
   }
 }

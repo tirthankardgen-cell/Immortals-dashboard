@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto';
+import { FieldValue } from 'firebase-admin/firestore';
+import { bucket, db } from './firebase.ts';
+import { audit, logAccess } from './staff.ts';
+import { key, field, reject, type Staff } from '../lib/staff.ts';
+import {
+  createPatientProfile,
+  registrationPrefix,
+  validatePatientInput,
+} from '../lib/patient-profile.ts';
+import { normalizePatient } from '../lib/model.ts';
+function permitted(staff: Staff, site: unknown): string {
+  if (typeof site !== 'string' || !staff.sites.includes(site))
+    reject(403, 'scope', 'Choose one of your assigned sites.');
+  return site;
+}
+function intakeView(id: string, raw: FirebaseFirestore.DocumentData) {
+  const p = normalizePatient(id, raw);
+  return { id, name: p.name, age: p.age, sex: p.sex, mobile: p.mobile || '' };
+}
+export async function operations(staff: Staff) {
+  if (!staff.sites.length) return { sites: [], patients: [], devices: [] };
+  const [sites, scope, devices] = await Promise.all([
+    db().getAll(...staff.sites.map((s) => db().collection('sites').doc(s))),
+    db().collection('patient_scopes').where('sites', 'array-contains-any', staff.sites).get(),
+    db().collection('devices').where('assigned', '==', staff.uid).get(),
+  ]);
+  const patients = [];
+  for (let i = 0; i < scope.size; i += 50) {
+    const group = scope.docs.slice(i, i + 50);
+    const docs = await db().getAll(...group.map((d) => db().collection('patients').doc(d.id)));
+    for (const [j, d] of docs.entries())
+      if (d.exists)
+        patients.push({
+          ...intakeView(d.id, d.data()!),
+          sites: (group[j].get('sites') as string[]).filter((s) => staff.sites.includes(s)),
+        });
+  }
+  await logAccess(staff.uid, 'intake.list', 'assigned_sites');
+  return {
+    sites: sites.filter((s) => s.exists).map((s) => ({ id: s.id, name: s.get('name') })),
+    patients,
+    devices: devices.docs
+      .filter((d) => !d.get('retired') && staff.sites.includes(d.get('site')))
+      .map((d) => {
+        const known = d.get('last_state'),
+          at = d.get('last_state_at');
+        return {
+          id: d.id,
+          name: d.get('name'),
+          site: d.get('site'),
+          state:
+            ['Saved locally', 'Accepted by gateway', 'Synced to cloud'].includes(known) && at
+              ? known
+              : 'Unknown',
+          at: typeof at === 'string' ? at : at?.toDate?.().toISOString() || null,
+        };
+      }),
+  };
+}
+export async function saveIntake(staff: Staff, input: Record<string, unknown>) {
+  const site = permitted(staff, input.site);
+  let values;
+  try {
+    values = validatePatientInput({
+      name: field(input.name, 'patient name', 80),
+      age: input.age as number,
+      sex: field(input.sex, 'sex', 30),
+      ...(input.mobile || input.action === 'register'
+        ? { mobile_number: field(input.mobile, 'mobile number', 32) }
+        : {}),
+      created_by: staff.name,
+    });
+  } catch (error) {
+    return reject(
+      400,
+      'invalid',
+      error instanceof Error ? error.message : 'Review the patient details.',
+    );
+  }
+  if (input.action === 'register') {
+    const now = new Date(),
+      counter = db().collection('registration_counters').doc(registrationPrefix(now));
+    const request = db().collection('intake_requests').doc(key(input.requestId));
+    return db().runTransaction(async (tx) => {
+      const previous = await tx.get(request);
+      const digest = createHash('sha256')
+        .update(JSON.stringify([staff.uid, site, values]))
+        .digest('hex');
+      if (previous.exists) {
+        if (previous.get('digest') !== digest)
+          reject(409, 'conflict', 'This registration request has changed.');
+        return { id: previous.get('patient') };
+      }
+      const sequence = ((await tx.get(counter)).get('value') ?? 0) + 1;
+      const profile = createPatientProfile(values, sequence, now),
+        id = profile.patient_id;
+      tx.create(db().collection('patients').doc(id), {
+        ...profile,
+        registration_site: site,
+        created_by_uid: staff.uid,
+      });
+      tx.set(counter, { value: sequence, patient_id: id });
+      tx.create(db().collection('patient_scopes').doc(id), { sites: [site] });
+      tx.create(request, { patient: id, digest });
+      audit(tx, staff.uid, 'intake.register', id);
+      return { id };
+    });
+  }
+  if (input.action !== 'edit') reject(400, 'invalid', 'Unknown intake action.');
+  const id = key(input.patient),
+    ref = db().collection('patients').doc(id),
+    change = ref.collection('profile_changes').doc();
+  const before = input.original as Record<string, unknown> | undefined;
+  if (!before) reject(400, 'invalid', 'Reload the original profile before editing.');
+  return db().runTransaction(async (tx) => {
+    const [p, access] = await tx.getAll(ref, db().collection('patient_scopes').doc(id));
+    if (!p.exists || !access.get('sites')?.includes(site) || p.get('image_uploads_closed'))
+      reject(404, 'missing', 'Intake record unavailable.');
+    const current = intakeView(id, p.data()!),
+      patch: Record<string, unknown> = {},
+      fields: string[] = [];
+    const draft = {
+      name: values.name,
+      age: values.age,
+      sex: values.sex,
+      mobile: values.mobile_number || '',
+    };
+    for (const k of ['name', 'age', 'sex', 'mobile'] as const) {
+      if (draft[k] === before[k] || draft[k] === current[k]) continue;
+      if (before[k] !== current[k])
+        reject(409, 'conflict', 'This field was edited by another staff member. Reload the profile.');
+      const prop = k === 'mobile' ? 'mobile_number' : k;
+      fields.push(prop);
+      patch['profile_edits.' + prop] = draft[k];
+    }
+    if (fields.length) {
+      tx.update(ref, {
+        ...patch,
+        'profile_edits.edited_by': staff.name,
+        'profile_edits.edited_by_uid': staff.uid,
+        'profile_edits.edited_at': FieldValue.serverTimestamp(),
+        'profile_edits.edit_id': change.id,
+      });
+      tx.create(change, {
+        patient_id: id,
+        site_id: site,
+        fields,
+        operator: staff.name,
+        actor_uid: staff.uid,
+        edited_at: FieldValue.serverTimestamp(),
+      });
+      audit(tx, staff.uid, 'intake.edit', id);
+    }
+    return { id };
+  });
+}
+export async function attach(staff: Staff, form: FormData) {
+  const patient = key(form.get('patient')),
+    site = permitted(staff, form.get('site')),
+    kind = form.get('kind');
+  const sid = form.get('session') ? key(form.get('session')) : '',
+    caption = field(form.get('caption'), 'caption', 200, true);
+  const reference = field(form.get('reference'), 'media authorization reference', 160),
+    captured = field(form.get('captured'), 'capture time', 40, true);
+  if (captured && !Number.isFinite(Date.parse(captured)))
+    reject(400, 'invalid', 'Invalid capture time.');
+  const blob = form.get('file'),
+    id = key(form.get('requestId'));
+  if (
+    !/^[a-f0-9-]{36}$/.test(id) ||
+    !(blob instanceof File) ||
+    !blob.size ||
+    blob.size > 8 * 1024 * 1024 ||
+    !['portrait', 'prescription', 'injury'].includes(String(kind))
+  )
+    reject(400, 'invalid', 'Select a JPEG, PNG or WebP image up to 8 MiB.');
+  if (kind === 'portrait' && sid) reject(400, 'invalid', 'A portrait belongs to the patient profile.');
+  const ref = db().collection('patient_scopes').doc(patient),
+    record = db().collection('patients').doc(patient);
+  const [scope, p, visit] = await Promise.all([
+    ref.get(),
+    record.get(),
+    sid ? ref.collection('visits').doc(sid).get() : null,
+  ]);
+  if (
+    !p.exists ||
+    p.get('image_uploads_closed') ||
+    !scope.get('sites')?.includes(site) ||
+    (sid && visit?.get('site') !== site)
+  )
+    reject(404, 'missing', 'The patient or visit is unavailable at this site.');
+  let body = Buffer.from(await blob.arrayBuffer());
+  const part = form.get('part');
+  const total = Number(form.get('size'));
+  const stage = bucket().file('staff-intake-parts/' + patient + '/' + staff.uid + '/' + id);
+  if (part) {
+    const half = Math.ceil(total / 2);
+    if (
+      (part !== 'first' && part !== 'last') ||
+      !Number.isInteger(total) ||
+      total <= 4 * 1024 * 1024 ||
+      total > 8 * 1024 * 1024 ||
+      body.length !== (part === 'first' ? half : total - half)
+    )
+      reject(400, 'invalid', 'The image upload is incomplete.');
+    const signature = createHash('sha256')
+      .update(JSON.stringify([site, kind, sid, caption, captured, reference, total, blob.type]))
+      .digest('hex');
+    if (part === 'first') {
+      const digest = createHash('sha256').update(body).digest('hex');
+      try {
+        await stage.save(body, {
+          resumable: false,
+          preconditionOpts: { ifGenerationMatch: 0 },
+          metadata: {
+            contentType: 'application/octet-stream',
+            cacheControl: 'private, no-store',
+            metadata: { signature, digest },
+          },
+        });
+      } catch (error) {
+        if (Number((error as { code?: number }).code) !== 412) throw error;
+        const [existing] = await stage.getMetadata();
+        if (existing.metadata?.signature !== signature || existing.metadata?.digest !== digest)
+          reject(409, 'conflict', 'This upload has changed. Choose the image again.');
+      }
+      return { saved: false };
+    }
+    const [first] = await stage.getMetadata();
+    if (Number(first.size) !== half || first.metadata?.signature !== signature)
+      reject(409, 'conflict', 'Restart this image upload.');
+    const [bytes] = await bucket().file(stage.name, { generation: first.generation }).download();
+    body = Buffer.concat([bytes, body]);
+  }
+  const type = body.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+    ? 'image/png'
+    : body.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
+      ? 'image/jpeg'
+      : body.toString('ascii', 0, 4) === 'RIFF' && body.toString('ascii', 8, 12) === 'WEBP'
+        ? 'image/webp'
+        : '';
+  if (!type || type !== blob.type)
+    reject(400, 'invalid', 'The image format does not match its contents.');
+  const digest = createHash('sha256').update(body).digest('hex'),
+    object = bucket().file('patients/' + patient + '/images/' + id);
+  const metadata = {
+    kind: String(kind),
+    site_id: site,
+    session_id: sid,
+    caption,
+    captured_at: captured,
+    operator: staff.name,
+    actor_uid: staff.uid,
+    sha256: digest,
+    authorization_reference: reference,
+  };
+  await logAccess(staff.uid, 'media.attach', patient);
+  try {
+    await object.save(body, {
+      resumable: false,
+      preconditionOpts: { ifGenerationMatch: 0 },
+      metadata: { contentType: type, cacheControl: 'private, no-store', metadata },
+    });
+  } catch (e) {
+    if (!(e instanceof Error && 'code' in e && Number(e.code) === 412)) throw e;
+    const [saved] = await object.getMetadata();
+    if (Object.entries(metadata).some(([k, v]) => saved.metadata?.[k] !== v))
+      reject(409, 'conflict', 'This image request has different contents.');
+  }
+  if (part === 'last') await stage.delete({ ignoreNotFound: true });
+  return { saved: true };
+}

@@ -1,6 +1,8 @@
-# Immortals patient dashboard
+# Immortals website and staff dashboard
 
-The Immortals patient directory is a continuous, searchable list. Open a patient and use the left panel to switch between **Patient profile**, **Latest readings**, **Visit history** and **Transcription**. The profile shows the patient's mobile number. Visit history groups measurements, ECG and optical waveforms, clinician decisions, AI suggestions, treatment outcomes and available prescription or injury images by visit. Transcription shows the original speaker-labelled text. **Download full PDF** on any view exports the whole record, including capture-time graphs and a machine-readable attachment. See the [patient history and Firestore contract](docs/PATIENT_HISTORY.md).
+The public home introduces offline field screening. Visitors can explore the fictional demo. Invited doctors, administrators and device operators enter their own workspaces through staff sign-in. [Doctor profile creation and staff setup](docs/STAFF_ACCESS.md)
+
+The doctor's patient directory is a continuous, searchable list of authorized records. Open a patient and use the left panel to switch between **Patient profile**, **Latest readings**, **Visit history** and **Transcription**. The profile shows the patient's mobile number. Visit history groups measurements, ECG and optical waveforms, clinician decisions, AI suggestions, treatment outcomes and available prescription or injury images by visit. Transcription shows the original speaker-labelled text. With complete export permission, **Download full PDF** on any view exports the whole record, including capture-time graphs and a machine-readable attachment. See the [patient history and Firestore contract](docs/PATIENT_HISTORY.md).
 
 In the complete Immortals workspace, the
 [master project plan](../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md) governs the
@@ -24,9 +26,7 @@ available inside the ignored `.tools` folder:
 ./scripts/with-node.ps1 npm run dev
 ```
 
-`/?view=preview` opens a clearly labelled workspace with fictional patient data.
-Preview data never writes to Firebase. The normal `/` route reads live cloud
-records and shows explicit empty, connection, or access states.
+Open `/demo` for the fictional patient directory. Public pages and the demo work without Firebase. Staff sessions, administration, clinical reads and operator intake run through the Next.js server. The staff guide includes the emulator environment and first-admin command. [Staff access](docs/STAFF_ACCESS.md)
 
 ## Verified stack
 
@@ -35,7 +35,7 @@ records and shows explicit empty, connection, or access states.
 | Next.js | 16.4.6 |
 | React / React DOM | 19.3.1 |
 | Tailwind CSS / PostCSS plugin | 4.3.5 |
-| Firebase web SDK | 13.2.0 |
+| Firebase web SDK / Admin SDK | 13.2.0 / 14.6.0 |
 | Node.js | 26.13.1 locally; 26.x on Vercel |
 | TypeScript compiler | 7.0.2 |
 
@@ -52,71 +52,25 @@ Sources: [Next.js](https://registry.npmjs.org/next/latest),
 [Node releases](https://nodejs.org/dist/index.json), and
 [Vercel Node versions](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
 
-## Firebase connection
+## Doctor profiles and patient access
 
-The supplied `immortals-3` web configuration is built in and can be overridden by
-the `NEXT_PUBLIC_FIREBASE_*` variables listed in `.env.example`. These are Firebase
-web application identifiers, not Admin SDK credentials. Analytics is wired through
-the supplied measurement ID and is disabled unless `NEXT_PUBLIC_ENABLE_ANALYTICS=true`.
+A super admin registers a clinic and issues a personal invitation. The doctor verifies their work email and second factor and creates a profile with their full name, specialty, registration number and registration authority. Clinical access requires administrator verification and a current patient grant. Staff can update their own profile. Editing a doctor's professional details returns it to review. [Step-by-step staff guide](docs/STAFF_ACCESS.md)
 
-The [record contract](docs/PATIENT_HISTORY.md) defines the patient profile, sessions, measurements, field-level quality, transcripts, clinical decisions and image display inputs. Receipt/upload times remain separate from the original capture. The gateway owns clinical writes and uses its own Admin SDK credentials.
+Doctors review granted patient records. The PDF action appears when consent includes export of the complete record. Operators use **Intake and devices** to register patients, correct intake details and upload authorized images. Device-captured vitals retain their own recording operator and GPS fix. Partial visits, including a transcript alone, keep their original history. [Patient record and report contract](docs/PATIENT_HISTORY.md)
 
-## Patient registration and access
+## Vercel and Firebase
 
-The dashboard opens directly to the patient directory. New registrations collect name, age, sex, mobile number and the patient creator's name. The website uses India registration dates, registrar `57454201` and an atomic daily counter. Each vitals capture shows its own recording operator and recorded GPS location where available. Older and partial records can omit these fields.
+The standalone repository root is the Vercel project root. The public home, product pages and fictional demo are separate from protected routes under `/dashboard`. Private pages use generic metadata. Older patient bookmarks pass through staff sign-in and preserve the selected view.
 
-On **Patient profile**, choose **Edit patient details** to correct demographics, contact details, ward, bed, clinician or notes. Each save records the editing operator and changed fields in visit history. Use **Add patient photo** for a portrait and **Add visit image** in visit history for a prescription or injury. Images and operator attribution appear in the full PDF. Fictional preview records are read-only.
+Use separate Firebase projects and website service identities for preview and production. Set server credentials in the host's private environment. The checked-in Firestore and Storage rules deny direct client access. Those rules deploy separately from Git and Vercel. The hosted rollout includes verification, media migration and gateway checks. [Setup, rules and cutover](docs/STAFF_ACCESS.md#hosted-pilot-and-cutover)
 
-The current workspace allows visitors to view, register, edit profile details, upload images and confirm patient deletion without signing in. Operator names are entered by the person recording the action. Measurements and clinical entries come from the receiver. Firestore and Storage rules deploy independently of Vercel.
-
-```sh
-npx firebase-tools@15.35.0 deploy --only firestore:rules,storage --project immortals-3
-```
-
-The default Firebase Storage bucket is `immortals-3.firebasestorage.app` in `asia-south1`. Its [CORS configuration](storage.cors.json) permits the deployed dashboard origin to fetch images for PDF embedding. The Firebase Storage service agent uses `roles/firebaserules.firestoreServiceAgent` to check the patient document before uploads. The [record contract](docs/PATIENT_HISTORY.md) covers storage paths, deletion and emulator setup.
-
-## Titles and sharing previews
-
-Each page includes a title, description, canonical URL, Open Graph tags for
-WhatsApp/Facebook/LinkedIn, and a Twitter large-image card. The shared branded
-image is `public/social-preview.png` (1200×630), with PNG favicon, home-screen
-icons, an Apple touch icon, a manifest, theme color, and WebSite structured data.
-Patient names and measurements are not embedded in sharing images.
-
-Regenerate the brand assets with the installed Next.js/Sharp dependencies:
-
-```sh
-node scripts/generate-brand-assets.mjs
-```
-
-## Vercel and GitHub
-
-Repository: <https://github.com/tirthankardgen-cell/Immortals-dashboard>.
-Production: <https://immortals-dashboard.vercel.app>.
-Fictional preview: <https://immortals-dashboard.vercel.app/?view=preview>.
-The repository root is the contents of this `Immortals-dashboard` folder, so the Vercel Root
-Directory is the repository root. The linked project is `immortals-dashboard`
-under `tirthankar-s`. `vercel.json` selects Next.js; `package.json` selects Node 26.x.
-
-Configure all variables from `.env.example` in production, preview, and development,
-then deploy:
-
-```sh
-npx vercel@65.14.0 --prod
-```
-
-Firebase web configuration is set for all three Vercel environments. The
-production website is public; Firebase rules control patient access. Vercel
-preview deployments retain Vercel Authentication protection.
-
-No additional Express server, Python runtime, or Pi connection is needed by this
-website. Next.js runs its Node server/API on Vercel. `/api/health` exposes only
-application status, Node version, and Firebase project ID.
+[Website repository](https://github.com/tirthankardgen-cell/Immortals-dashboard) · [Production website](https://immortals-dashboard.vercel.app)
 
 ## Validation
 
 ```sh
 npm run check
+npm run test:rules
 ```
 
 This runs ESLint, strict TypeScript checking, meaningful Node tests for patient

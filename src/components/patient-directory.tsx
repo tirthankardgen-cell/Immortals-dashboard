@@ -1,14 +1,14 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, ChevronRight, LayoutGrid, List, RefreshCw, Search, SlidersHorizontal, UserRoundPlus, X } from 'lucide-react';
-import { useDirectoryMeasurement, useMeasurementIndex, usePatients } from '@/lib/use-patients';
-import { initials, monitoringState, type Patient } from '@/lib/model';
+import { ArrowUpRight, ChevronRight, LayoutGrid, List, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useDirectory } from '@/lib/use-patients';
+import { initials, monitoringState, type Patient, type Reading } from '@/lib/model';
 import { dateLabel, hasMeasurements } from '@/lib/patient-history';
 import { useCaptureClock, useWorkspace } from './workspace-provider';
 import { DataMessage, LoadingPanel, StatusPill } from './ui';
 
-function DirectoryEntry({ patient, grid }: { patient: Patient; grid: boolean }) {
+function DirectoryEntry({ patient, latest, grid }: { patient: Patient; latest: Reading | null; grid: boolean }) {
   const { href, preview } = useWorkspace(), ref = useRef<HTMLAnchorElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -17,32 +17,31 @@ function DirectoryEntry({ patient, grid }: { patient: Patient; grid: boolean }) 
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  const latest = useDirectoryMeasurement(patient.id, visible), measured = hasMeasurements(latest.data);
-  const now = useCaptureClock(latest.data?.capturedAt, visible && !preview && latest.data?.recordingMode !== 'submitted_snapshot');
-  const state = latest.status === 'error' ? 'Unavailable' : latest.status === 'loading' ? 'unknown' :
-    measured ? preview ? 'sample' : monitoringState(latest.data, now) : 'waiting';
+  const measured = hasMeasurements(latest);
+  const now = useCaptureClock(latest?.capturedAt, visible && !preview && latest?.recordingMode !== 'submitted_snapshot');
+  const state = measured ? preview ? 'sample' : monitoringState(latest, now) : 'waiting';
   return <Link ref={ref} href={href('/patients/' + encodeURIComponent(patient.id))} prefetch={false} className={grid ? 'patient-tile' : 'patient-row'} aria-label={'Open ' + patient.name + ', ' + patient.id}>
     <div className="identity"><span className="avatar">{initials(patient.name)}</span><div><strong>{patient.name}</strong><small>{patient.displayId ?? patient.id}</small></div></div>
     <span className="row-meta">{patient.age === null ? 'Age unrecorded' : patient.age + ' years'} · {patient.sex}</span>
-    <span className="row-time">{latest.status !== 'ready' ? '—' : measured ? dateLabel(latest.data?.capturedAt) : 'No measurement'}</span>
+    <span className="row-time">{measured ? dateLabel(latest?.capturedAt) : 'No measurement'}</span>
     <StatusPill status={state}/><ArrowUpRight className="row-arrow" size={17}/>
   </Link>;
 }
 export function PatientDirectory() {
-  const source = usePatients(), { href, refresh } = useWorkspace();
+  const source = useDirectory(), { refresh, preview } = useWorkspace();
+  const rows = source.data ?? [];
+  const summaries = new Map(rows.map(row => [row.patient.id, row.latest]));
   const [search, setSearch] = useState(''), [sex, setSex] = useState('all'), [age, setAge] = useState('all');
   const [measurement, setMeasurement] = useState('all'), [sort, setSort] = useState('name'), [grid, setGrid] = useState(false);
-  const candidates = source.data.filter(p => (p.name + ' ' + p.id + ' ' + (p.displayId ?? '')).toLowerCase().includes(search.trim().toLowerCase())
+  const candidates = rows.map(row => row.patient).filter(p => (p.name + ' ' + p.id + ' ' + (p.displayId ?? '')).toLowerCase().includes(search.trim().toLowerCase())
     && (sex === 'all' || p.sex === sex) && (age === 'all' || (p.age === null ? age === 'unknown'
       : (p.age < 18 ? '0–17' : p.age < 36 ? '18–35' : p.age < 60 ? '36–59' : '60+') === age)))
     .sort((a,b) => sort === 'newest' ? (b.registeredAt ?? 0) - (a.registeredAt ?? 0) || a.id.localeCompare(b.id) : a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  const index = useMeasurementIndex(candidates.map(p => p.id), measurement !== 'all');
-  const visible = candidates.filter(p => measurement === 'all' || index.data[p.id] === (measurement === 'measured'));
+  const visible = candidates.filter(p => measurement === 'all' || hasMeasurements(summaries.get(p.id) ?? null) === (measurement === 'measured'));
   const filters = Boolean(search || age !== 'all' || sex !== 'all' || measurement !== 'all');
   function reset() { setSearch(''); setSex('all'); setAge('all'); setMeasurement('all'); }
   return <>
-    <div className="page-heading"><div><h1>Patient directory</h1><p>{source.status === 'ready' ? source.data.length + ' registered patients' : 'Patient records'}</p></div>
-      <Link className="button primary" href={href('/patients/new')}><UserRoundPlus size={17}/>New patient</Link></div>
+    <div className="page-heading"><div><h1>Patient directory</h1><p>{source.data ? rows.length + (preview ? ' fictional patients' : ' authorized patients') : 'Patient records'}</p></div></div>
     <section className="surface directory" aria-label="Patient records">
       <div className="directory-tools"><div className="searchbox"><Search size={18}/><input aria-label="Search by patient name or ID" placeholder="Search by patient name or ID" value={search} onChange={e => setSearch(e.target.value)}/></div>
         <select className="select" aria-label="Sort patients" value={sort} onChange={e => setSort(e.target.value)}><option value="name">Name A–Z</option><option value="newest">Newest first</option></select>
@@ -53,12 +52,12 @@ export function PatientDirectory() {
         <label>Sex<select value={sex} onChange={e => setSex(e.target.value)}><option value="all">All</option>{['Female','Male','Other','Prefer not to say','Not entered'].map(s => <option key={s}>{s}</option>)}</select></label>
         <label>Measurements<select value={measurement} onChange={e => setMeasurement(e.target.value)}><option value="all">All patients</option><option value="measured">Measured</option><option value="unmeasured">Not measured</option></select></label>
         {filters && <button className="text-button" onClick={reset}><X size={13}/>Clear filters</button>}</div>
-      {source.status === 'error' || index.status === 'error' ? <DataMessage error={source.error ?? index.error}/> :
-        source.status === 'loading' || index.status === 'loading' ? <LoadingPanel/> : !source.data.length ? <DataMessage empty/> :
+      {source.error ? <DataMessage error={{kind:'unknown',message:source.error}}/> :
+        source.loading ? <LoadingPanel/> : !rows.length ? <DataMessage empty/> :
         !visible.length ? <div className="empty"><h2>No matching patients</h2><button className="button" onClick={reset}>Clear filters</button></div> : <>
           {!grid && <div className="list-heading" aria-hidden="true"><span>Patient / identifier</span><span>Age / sex</span><span>Last measurement</span><span>Status</span></div>}
-          <div className={grid ? 'patient-grid' : 'patient-list'}>{visible.map(p => <DirectoryEntry key={p.id} patient={p} grid={grid}/>)}</div>
-          <div className="directory-count">{visible.length} of {source.data.length} patients <ChevronRight size={12}/></div></>}
+          <div className={grid ? 'patient-grid' : 'patient-list'}>{visible.map(p => <DirectoryEntry key={p.id} patient={p} latest={summaries.get(p.id) ?? null} grid={grid}/>)}</div>
+          <div className="directory-count">{visible.length} of {rows.length} patients <ChevronRight size={12}/></div></>}
     </section>
   </>;
 }

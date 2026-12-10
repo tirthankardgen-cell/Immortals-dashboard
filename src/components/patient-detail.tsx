@@ -3,16 +3,13 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Activity, AudioLines, CalendarDays, ChevronDown, ClipboardList, Download, FileImage, HeartPulse, LoaderCircle, MapPin, Pencil, UserRound } from 'lucide-react';
-import { useCare, useHistory, useLatest, usePatient, useProfileChanges, useSessions, useTranscripts } from '@/lib/use-patients';
+import { staffRequest } from '@/lib/staff-client';
+import { useRecord } from '@/lib/use-patients';
 import { finite, initials, monitoringState, sensorFresh, type Patient, type Reading, type SensorName, type Transcript } from '@/lib/model';
-import { buildVisits, captureLocation, careMetadata, careTitle, dateLabel, hasMeasurements, humanize, measurementRows, offsetLabel, operatorLabel, profileFields, type CareEvent, type PatientReport, type RecordImage, type Visit } from '@/lib/patient-history';
-import { usePatientImages } from '@/lib/use-patient-images';
+import { captureLocation, careMetadata, careTitle, dateLabel, hasMeasurements, humanize, measurementRows, offsetLabel, operatorLabel, profileFields, type CareEvent, type PatientReport, type RecordImage, type Visit } from '@/lib/patient-history';
 import { traceGeometry, traceSvg, type TraceKind } from '@/lib/trace';
-import { useCaptureClock, useWorkspace } from './workspace-provider';
+import { useCaptureClock } from './workspace-provider';
 import { DataMessage, LoadingPanel, StatusPill } from './ui';
-import { DeletePatientButton } from './delete-patient';
-import { EditPatientForm } from './edit-patient';
-import { PatientImageUpload } from './patient-image-upload';
 import { usePatientNavigation } from './patient-navigation';
 
 function RecordPhoto({ image, portrait = false }: { image: RecordImage; portrait?: boolean }) {
@@ -30,7 +27,8 @@ function ReportDownload({ report, ready, reason }: { report: PatientReport; read
     setBusy(true); setError('');
     try {
       const { downloadReport } = await import('@/lib/patient-pdf');
-      await downloadReport(report);
+      const authorized = report.preview ? report : await staffRequest<PatientReport>('/api/staff/patients/' + encodeURIComponent(report.patient.id), {}, 'POST');
+      await downloadReport(authorized);
     } catch { setError('Could not prepare the PDF. Please try again.'); }
     finally { setBusy(false); }
   }
@@ -44,14 +42,10 @@ function PatientHeader({ patient, children }: { patient: Patient; children: Reac
     <div><span className="record-label">Patient record</span><h1>{patient.name}</h1><span className="record-id">{patient.displayId ?? patient.id}</span></div>{children}
   </header>;
 }
-function PatientProfile({ patient, reloadImages }: { patient: Patient; reloadImages: () => void }) {
-  const { preview } = useWorkspace(), [editing, setEditing] = useState(false), [saved, setSaved] = useState(false);
+function PatientProfile({ patient }: { patient: Patient }) {
+
   return <section className="record-section"><div className="section-heading"><h2><UserRound size={21}/>Patient profile</h2>
-    {!editing && <button className="button" disabled={preview} title={preview ? 'Fictional preview record' : undefined} onClick={() => { setSaved(false); setEditing(true); }}><Pencil size={15}/>Edit patient details</button>}</div>
-    {saved && <p className="save-status" role="status">Patient details saved.</p>}
-    {editing ? <EditPatientForm patient={patient} close={success => { setEditing(false); setSaved(success); }}/> :
-      <dl className="surface facts">{profileFields(patient).filter(([label]) => label !== 'Patient ID').map(([label,value]) => <div key={label} className={label === 'Profile notes' ? 'wide' : ''}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
-    <div className="record-actions"><PatientImageUpload patientId={patient.id} portrait hasPhoto={!!patient.photo} onSaved={reloadImages}/><DeletePatientButton patient={patient}/></div>
+    </div><dl className="surface facts">{profileFields(patient).filter(([label]) => label !== 'Patient ID').map(([label,value]) => <div key={label} className={label === 'Profile notes' ? 'wide' : ''}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </section>;
 }
 function Trace({ reading, kind }: { reading: Reading; kind: TraceKind }) {
@@ -137,49 +131,34 @@ function LatestCapture({ r, historical, historyHref }: { r: Reading; historical:
     <Link className="text-button" href={historyHref}>View visit history</Link></div>;
 }
 export function PatientDetail({ patientId }: { patientId: string }) {
-  const profile = usePatient(patientId), latest = useLatest(patientId), history = useHistory(patientId), sessions = useSessions(patientId);
-  const speech = useTranscripts(patientId), care = useCare(patientId), { preview, refresh } = useWorkspace();
+  const source = useRecord(patientId);
   const { section, sectionHref } = usePatientNavigation();
-  const images = usePatientImages(patientId), changes = useProfileChanges(patientId);
-  const profileChanges = useMemo(() => [...changes.data].sort((a,b) => (b.at ?? 0) - (a.at ?? 0) || a.id.localeCompare(b.id)), [changes.data]);
-  const visits = useMemo(() => buildVisits(patientId, sessions.data, history.data, latest.data, speech.data, care.data, images.data),
-    [patientId, sessions.data, history.data, latest.data, speech.data, care.data, images.data]);
-  const sources = [profile, latest, history, sessions, speech, care, images, changes], ready = sources.every(s => s.status === 'ready' && !s.cached);
-  const issues = [['Latest readings',latest], ['Visit sessions',sessions], ['Measurement history',history], ['Care history',care], ['Transcription',speech], ['Patient images',images], ['Profile changes',changes]] as const;
-  if (profile.status === 'loading') return <LoadingPanel/>;
-  if (profile.status === 'error') return <DataMessage error={profile.error}/>;
-  if (!profile.data) return <DataMessage missing/>;
-  const portrait = images.data.find(image => image.kind === 'portrait');
-  const patient = portrait ? { ...profile.data, photo: portrait.url, photoOperator: portrait.operator } : profile.data, captures = visits.flatMap(v => v.readings);
-  const newest = captures.filter(r => hasMeasurements(r)).sort((a,b) => (b.capturedAt ?? 0) - (a.capturedAt ?? 0))[0] ?? captures[0];
-  const speechVisits = visits.filter(v => v.transcripts.length);
-  const failures = issues.filter(([, s]) => s.status === 'error');
-  const pending = sources.some(s => s.status === 'loading'), cached = sources.some(s => s.cached);
+  if (source.loading) return <LoadingPanel/>;
+  if (source.error) return <DataMessage error={{kind:'unknown',message:source.error}}/>;
+  if (!source.data) return <DataMessage missing/>;
+  const { report, canExport } = source.data, { patient, visits, profileChanges = [] } = report;
+  const newest = visits.flatMap(v=>v.readings).filter(hasMeasurements).sort((a,b)=>(b.capturedAt??0)-(a.capturedAt??0))[0];
+  const speechVisits = visits.filter(v=>v.transcripts.length);
   return <>
-    <PatientHeader patient={patient}><ReportDownload key={patient.id} report={{ patient, visits, preview, profileChanges }} ready={ready}
-      reason={failures.length ? 'Retry the unavailable sections to export the complete history.' : cached ? 'Reconnect to verify the complete history.' : 'Loading the complete history…'}/></PatientHeader>
-    {failures.map(([label,s]) => <p role="alert" className="notice" key={label}>{label} unavailable. {s.error?.message} <button onClick={refresh}>Retry</button></p>)}
-    {cached && <p className="notice" role="status">Showing cached records.</p>}
-    {section === 'information' && <PatientProfile key={patient.id} patient={patient} reloadImages={images.reload}/>}
+    <PatientHeader patient={patient}>{canExport && <ReportDownload key={patient.id} report={report} ready reason=""/>}</PatientHeader>
+    {section === 'information' && <PatientProfile patient={patient}/>}
     {section === 'overview' && <section className="record-section"><h2><HeartPulse size={21}/>Latest readings</h2>
-      {newest ? <LatestCapture r={newest} historyHref={sectionHref('history')} historical={history.data.includes(newest) && (latest.data?.submissionId !== (newest.submissionId ?? newest.id) || newest.recordingMode === 'submitted_snapshot')}/> :
-        <p className="surface section-empty">{latest.status === 'loading' || history.status === 'loading' ? 'Loading measurements…' : latest.status === 'error' || history.status === 'error' ? 'Measurement history is unavailable.' : 'No sensor measurements recorded.'}</p>}</section>}
-    {section === 'history' && <section className="record-section"><div className="section-heading"><h2><ClipboardList size={21}/>Visit history</h2>{!pending && !failures.length && <span>{visits.length} {visits.length === 1 ? 'visit' : 'visits'}</span>}</div>
-      <PatientImageUpload key={patient.id} patientId={patient.id} visits={visits} onSaved={images.reload}/>
-      {pending && <p className="section-empty" role="status">Loading visit history…</p>}
+      {newest ? <LatestCapture r={newest} historyHref={sectionHref('history')} historical={newest.recordingMode === 'submitted_snapshot' || newest.id !== 'latest'}/> :
+        <p className="surface section-empty">No sensor measurements recorded.</p>}</section>}
+    {section === 'history' && <section className="record-section"><div className="section-heading"><h2><ClipboardList size={21}/>Visit history</h2><span>{visits.length} {visits.length === 1 ? 'visit' : 'visits'}</span></div>
       {visits.map(v => <VisitCard key={JSON.stringify(v.id)} visit={v} transcriptsHref={sectionHref('transcripts')}/>)}
-      {!visits.length && !pending && !failures.length && <p className="surface section-empty">No visits recorded yet.</p>}
+      {!visits.length && <p className="surface section-empty">No visits recorded yet.</p>}
       {profileChanges.length > 0 && <div className="record-section"><h3><Pencil size={18}/>Profile changes</h3>
         <div className="surface visit">{profileChanges.map(change => <article key={change.id} className="care-entry">
           <strong>{change.fields.map(humanize).join(', ')}</strong><p>{operatorLabel(change.operator)} · {dateLabel(change.at)}</p>
         </article>)}</div></div>}
-      {!visits.some(v => v.images.length) && <div className="record-section"><h3><FileImage size={18}/>Prescription & injury images</h3><p className="surface section-empty">{sessions.status === 'error' || images.status === 'error' ? 'Visit images unavailable.' : sessions.status === 'ready' && images.status === 'ready' ? 'No images attached to this history.' : 'Loading visit images…'}</p></div>}
+      {!visits.some(v => v.images.length) && <div className="record-section"><h3><FileImage size={18}/>Prescription & injury images</h3><p className="surface section-empty">No visit images available.</p></div>}
     </section>}
     {section === 'transcripts' && <section className="record-section"><h2><AudioLines size={21}/>Transcription</h2>
       {speechVisits.map(v => <article className="visit surface" id={transcriptGroupId(v)} key={transcriptGroupId(v)}>
         <VisitHeading visit={v}/>{v.transcripts.map(t => <TranscriptEntry key={t.id} item={t}/>)}
       </article>)}
-      {!speechVisits.length && <p className="surface section-empty">{speech.status === 'ready' ? 'No transcript recorded.' : speech.status === 'loading' ? 'Loading transcripts…' : 'Transcription unavailable.'}</p>}
+      {!speechVisits.length && <p className="surface section-empty">No transcript available.</p>}
     </section>}
   </>;
 }

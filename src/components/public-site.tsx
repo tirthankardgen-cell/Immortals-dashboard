@@ -1,0 +1,184 @@
+import Link from 'next/link';
+import Image from 'next/image';
+import { Activity, ArrowRight, ClipboardList, Radio, Stethoscope } from 'lucide-react';
+import type { ReactNode } from 'react';
+export function PublicSite({ children }: { children: ReactNode }) {
+  return (
+    <div className="public-site">
+      <a className="skip-link" href="#content">
+        Skip to content
+      </a>
+      <header className="public-header">
+        <Link href="/" className="public-brand">
+          <span>
+            <Activity />
+          </span>
+          Immortals
+        </Link>
+        <nav aria-label="Public website">
+          <Link href="/">Home</Link>
+          <Link href="/how-it-works">How it works</Link>
+          <Link href="/about">About</Link>
+          <Link href="/contact">Contact</Link>
+        </nav>
+        <Link className="button primary" href="/login">
+          Sign in <ArrowRight size={16} />
+        </Link>
+      </header>
+      <main id="content">{children}</main>
+      <footer className="public-footer">
+        <strong>Immortals</strong>
+        <div>
+          <Link href="/contact">Project contact</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/demo">Fictional demo</Link>
+        </div>
+      </footer>
+    </div>
+  );
+}
+export function PublicHome() {
+  return (
+    <PublicSite>
+      <section className="public-hero">
+        <div>
+          <h1>Health screening in the field.</h1>
+          <p>
+            Record a patient visit offline, then bring the readings, ECG and conversation together for
+            clinical review when the gateway connects.
+          </p>
+          <div className="hero-actions">
+            <Link className="button primary" href="/demo">
+              Explore a sample record <ArrowRight size={16} />
+            </Link>
+            <Link className="text-button" href="/how-it-works">
+              How it works
+            </Link>
+          </div>
+        </div>
+        <figure className="station-preview">
+          <div>
+            <Image
+              priority
+              src="/screening-station.png"
+              width={1024}
+              height={600}
+              alt="Immortals touchscreen home with Start Screening, Patient Records and Device & Settings"
+            />
+          </div>
+          <figcaption>Module 2 · Field screening touchscreen</figcaption>
+        </figure>
+      </section>
+      <section className="workflow">
+        <h2>From a screening visit to a patient record</h2>
+        <div>
+          <article>
+            <ClipboardList />
+            <h3>Record a visit</h3>
+            <p>
+              The field team confirms the patient and saves the available measurements, notes or
+              transcript on the device.
+            </p>
+          </article>
+          <article>
+            <Radio />
+            <h3>Sync when connected</h3>
+            <p>
+              The receiver queues the visit and uploads it with the original capture time and operator
+              attribution.
+            </p>
+          </article>
+          <article>
+            <Stethoscope />
+            <h3>Review the history</h3>
+            <p>
+              Invited doctors review the records authorized for their clinic or camp. A complete grant
+              can also allow a PDF download.
+            </p>
+          </article>
+        </div>
+      </section>
+    </PublicSite>
+  );
+}
+const contents = {
+  'how-it-works': {
+    title: 'How it works',
+    items: [
+      [
+        'At the screening site',
+        'The touchscreen links a patient to a monitoring session. Measurements can be saved with a single sensor, or a visit can contain only a transcript.',
+      ],
+      [
+        'At the gateway',
+        'The receiver keeps a durable queue for clinical records and original images. Capture time, source and signal quality travel with the record.',
+      ],
+      [
+        'In the dashboard',
+        'Invited staff sign in with a verified work email. Doctors can review authorized patients in their assigned sites and export a full report when consent includes that action.',
+      ],
+    ],
+  },
+  about: {
+    title: 'About Immortals',
+    items: [
+      [
+        'Offline-first screening',
+        'Immortals is a portable health screening and patient monitoring project designed for field teams working with intermittent connectivity.',
+      ],
+      [
+        'The system',
+        'The main unit collects measurements. A detachable touchscreen guides the visit, a separate station measures height and weight, and a receiver handles cloud synchronization.',
+      ],
+      [
+        'Development and validation',
+        'Integrated multilingual transcription and local AI-assisted summaries are under development. Clinical validation and field commissioning are ongoing.',
+      ],
+    ],
+  },
+  privacy: {
+    title: 'Privacy',
+    items: [
+      [
+        'Public demonstration',
+        'The public demonstration uses fictional, bundled records. It operates independently of patient services.',
+      ],
+      [
+        'Staff and patient records',
+        'Staff profiles contain work identity, professional registration information and assigned clinics or camps. Authorized staff can review these details. A doctor needs recorded authorization for access to a patient.',
+      ],
+      [
+        'Reports and enquiries',
+        'Report releases and access changes are recorded. Handle downloaded copies under your organization’s retention policy. Contact the administrator of your screening site for access, correction or revocation requests.',
+      ],
+    ],
+  },
+};
+export function PublicInfo({ section }: { section: keyof typeof contents | 'contact' }) {
+  return (
+    <PublicSite>
+      <section className="public-article">
+        <h1>{section === 'contact' ? 'Contact the project' : contents[section].title}</h1>
+        {section === 'contact' ? (
+          <>
+            <p>
+              For device and software enquiries, use the Immortals project’s GitHub channel. For patient
+              records or staff invitations, contact the administrator at your screening site.
+            </p>
+            <a className="button primary" href="https://github.com/tirthankardgen-cell/Immortals/issues">
+              Project enquiries <ArrowRight size={16} />
+            </a>
+            <p className="muted">Keep patient information out of public enquiries.</p>
+          </>
+        ) : (
+          contents[section].items.map(([t, p]) => (
+            <section key={t}>
+              <h2>{t}</h2>
+              <p>{p}</p>
+            </section>
+          ))
+        )}
+      </section>
+    </PublicSite>
+  );
+}

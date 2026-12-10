@@ -1,44 +1,96 @@
 'use client';
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { enableAnalytics } from '@/lib/firebase';
-
-type Workspace = { preview: boolean; online: boolean;
-  refreshKey: number; refresh: () => void; href: (path: string) => string };
+import type { Staff } from '@/lib/staff';
+type Workspace = {
+  preview: boolean;
+  staff: Staff | null;
+  online: boolean;
+  refreshKey: number;
+  refresh: () => void;
+  href: (path: string) => string;
+};
 const Context = createContext<Workspace | null>(null);
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const params = useSearchParams(), preview = params.get('view') === 'preview';
-  const [online, setOnline] = useState(true);
-  const [refreshKey, setRefreshKey] = useState(0);
-  const refresh = useCallback(() => setRefreshKey(value => value+1), []);
+export function WorkspaceProvider({
+  children,
+  staff = null,
+  preview = false,
+}: {
+  children: ReactNode;
+  staff?: Staff | null;
+  preview?: boolean;
+}) {
+  const [online, setOnline] = useState(true),
+    [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(() => setRefreshKey((n) => n + 1), []);
   useEffect(() => {
-    const update = () => { setOnline(navigator.onLine); };
-    const initial = setTimeout(update, 0);
-    window.addEventListener('online', update); window.addEventListener('offline', update);
-    if (!preview) void enableAnalytics().catch(() => undefined);
-    return () => { clearTimeout(initial);
-      window.removeEventListener('online', update); window.removeEventListener('offline', update); };
-  }, [preview]);
-  return <Context.Provider value={{ preview, online, refreshKey, refresh,
-    href: path => preview ? `${path}${path.includes('?') ? '&' : '?'}view=preview` : path }}>
-    {children}
-  </Context.Provider>;
+    const update = () => setOnline(navigator.onLine);
+    const timer = setTimeout(update, 0);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  useEffect(() => {
+    if (preview || !staff) return;
+    const abort = new AbortController();
+    async function check() {
+      if (document.hidden || !navigator.onLine) return;
+      try {
+        const r = await fetch('/api/staff/session', { cache: 'no-store', signal: abort.signal });
+        if (r.status === 401 || r.status === 403) {
+          location.replace('/login');
+          return;
+        }
+        if (r.ok) {
+          const { staff: current } = await r.json();
+          if (current.uid !== staff!.uid || current.revision !== staff!.revision) location.reload();
+        }
+      } catch {
+        /* An offline session recovers on focus or reconnect. */
+      }
+    }
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) location.reload();
+    };
+    const timer = setInterval(check, 30000);
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      clearInterval(timer);
+      abort.abort();
+      window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [preview, staff]);
+  function href(path: string) {
+    if (path === '/') return preview ? '/demo' : '/dashboard/patients';
+    return (preview ? '/demo' : '/dashboard') + path;
+  }
+  return (
+    <Context.Provider value={{ preview, staff, online, refreshKey, refresh, href }}>
+      {children}
+    </Context.Provider>
+  );
 }
 export function useWorkspace() {
-  const value = useContext(Context);
-  if (!value) throw new Error('WorkspaceProvider is required');
-  return value;
+  const ctx = useContext(Context);
+  if (!ctx) throw Error('Patient workspace required');
+  return ctx;
 }
-
 export function useCaptureClock(capturedAt: number | null | undefined, live: boolean) {
   const [now, setNow] = useState(0);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      const time = Date.now();
-      setNow(time);
-      if (live && capturedAt != null && time <= capturedAt + 5000)
-        timer = setTimeout(tick, Math.max(250, Math.min(60000, capturedAt - time)));
+      const t = Date.now();
+      setNow(t);
+      if (live && capturedAt != null && t <= capturedAt + 5000)
+        timer = setTimeout(tick, Math.max(250, Math.min(60000, capturedAt - t)));
     };
     timer = setTimeout(tick, 0);
     return () => clearTimeout(timer);
