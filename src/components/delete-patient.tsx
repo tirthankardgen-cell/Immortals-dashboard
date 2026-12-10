@@ -28,10 +28,10 @@ export function DeletePatientButton({ patient }: { patient: Patient }) {
       <div className="flex items-center justify-between"><Trash2 size={24} className="delete-color"/><button disabled={busy} className="icon-button" aria-label="Cancel patient deletion" onClick={() => setOpen(false)}><X size={17}/></button></div>
       <h2 id="delete-patient-title">Delete this patient?</h2>
       <div className="delete-patient-name">{patient.name}</div><div className="mono text-[10px] muted mt-2">{patient.displayId ?? patient.id}</div>
-      <p>This permanently removes the patient profile and its saved vitals, monitoring sessions, care decisions, treatment history, and transcripts from the cloud.</p>
+      <p>This removes the patient profile, uploaded images, saved vitals, monitoring sessions, care decisions, treatments and transcripts from the active cloud records.</p>
       {error && <div className="form-error" role="alert">{error}</div>}
       <div className="flex justify-end gap-3 mt-5"><button className="button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-        <button className="button danger solid" disabled={busy} onClick={() => void remove()}>{busy ? <LoaderCircle size={14} className="animate-spin"/> : <Trash2 size={14}/>} {busy ? 'Deleting patient…' : 'Delete permanently'}</button></div>
+        <button className="button danger solid" disabled={busy} onClick={() => void remove()}>{busy ? <LoaderCircle size={14} className="animate-spin"/> : <Trash2 size={14}/>} {busy ? 'Deleting patient…' : 'Confirm deletion'}</button></div>
     </dialog>
   </>;
 }

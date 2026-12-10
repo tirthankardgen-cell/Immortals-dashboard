@@ -1,9 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizePatient, normalizeReading, normalizeTranscript } from '../src/lib/model.ts';
-import { buildVisits, measurementRows, normalizeCare, normalizeSession, hasMeasurements } from '../src/lib/patient-history.ts';
+import { buildVisits, captureLocation, measurementRows, normalizeCare, normalizeSession, hasMeasurements } from '../src/lib/patient-history.ts';
 import { traceGeometry } from '../src/lib/trace.ts';
 import { validatePatientInput } from '../src/lib/patient-profile.ts';
+
+test('capture location and operator belong to the original recording, including a measured zero', () => {
+  const gps = { status:'fix', age_seconds:0.2, captured_at:9800, values:{latitude:0,longitude:-4} };
+  const reading = (data: unknown) => normalizeReading('a','r',{timestamp:10000,operator:'Measuring operator',module1:{gps:data}})!;
+  assert.match(captureLocation(reading(gps)), /0\.000000° N, 4\.000000° W/);
+  assert.equal(reading(gps).operator, 'Measuring operator');
+  assert.equal(captureLocation(reading({...gps,status:'no_fix'})), 'No GPS fix');
+  assert.equal(captureLocation(reading({...gps,age_seconds:4})), 'No fresh GPS fix at capture');
+  assert.equal(captureLocation(reading({...gps,values:{latitude:91,longitude:5}})), 'GPS fix unavailable');
+  assert.equal(captureLocation(normalizeReading('a','old',{})!), 'Not recorded');
+});
 
 test('complete report retains old, partial, unassigned and transcript-only visits', () => {
   const history = Array.from({ length: 57 }, (_,i) => normalizeReading('a','id-' + i,{

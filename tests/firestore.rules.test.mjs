@@ -1,20 +1,26 @@
 import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch, setLogLevel } from 'firebase/firestore';
 import { registerPatient } from '../src/lib/patient-registration.ts';
 import { createPatientProfile, registrationPrefix } from '../src/lib/patient-profile.ts';
 import { deletePatient } from '../src/lib/patient-deletion.ts';
+import { editableProfile, savePatientDetails } from '../src/lib/patient-edit.ts';
+import { normalizePatient } from '../src/lib/model.ts';
+import { loadPatientImages, uploadPatientImage } from '../src/lib/patient-images.ts';
+import { list, ref, uploadBytes } from 'firebase/storage';
 
 setLogLevel('silent');
 
 let environment;
 before(async () => {
-  environment = await initializeTestEnvironment({projectId:'demo-immortals', firestore:{host:'127.0.0.1',port:8085,rules:readFileSync(new URL('../firestore.rules',import.meta.url),'utf8')}});
+  environment = await initializeTestEnvironment({projectId:'demo-immortals', firestore:{host:'127.0.0.1',port:8085,rules:readFileSync(new URL('../firestore.rules',import.meta.url),'utf8')},storage:{host:'127.0.0.1',port:9199,rules:readFileSync(new URL('../storage.rules',import.meta.url),'utf8')}});
 });
 after(async () => { await environment?.cleanup(); });
 beforeEach(async () => {
   await environment.clearFirestore();
+  await environment.clearStorage();
   await environment.withSecurityRulesDisabled(async context => {
     const db=context.firestore();
     await setDoc(doc(db,'patients/PAT-A'),{patient_id:'PAT-A',name:'Rule test'});
@@ -25,6 +31,42 @@ beforeEach(async () => {
     await setDoc(doc(db,'dashboard_access/viewer@example.com'),{enabled:true});
     await setDoc(doc(db,'dashboard_access/disabled@example.com'),{enabled:false});
   });
+});
+
+test('profile corrections merge independent fields and preserve the creator, acquisition profile and clinical records', async () => {
+  const db = environment.unauthenticatedContext().firestore();
+  const p = await registerPatient({name:'Source name', age:34, sex:'Other', created_by:'Registration operator'}, db);
+  const target = doc(db, 'patients', p.patient_id);
+  const original = editableProfile(normalizePatient(p.patient_id, p));
+  await savePatientDetails(p.patient_id, original, {...original, name:'Corrected name'}, 'Operator A', db);
+  await savePatientDetails(p.patient_id, original, {...original, mobile_number:'+1 (202) 555-0131'}, 'Operator B', db);
+  await assert.rejects(savePatientDetails(p.patient_id, original, {...original, name:'Stale edit'}, 'Operator C', db), /changed while/);
+  const raw = (await getDoc(target)).data(), displayed = normalizePatient(p.patient_id, raw);
+  assert.deepEqual([raw.name, displayed.name, displayed.mobile, displayed.createdBy, displayed.editedBy],
+    ['Source name', 'Corrected name', '+12025550131', 'Registration operator', 'Operator B']);
+  assert.ok(displayed.editedAt);
+  const changes = (await getDocs(collection(target, 'profile_changes'))).docs.map(e => e.data());
+  assert.deepEqual(changes.map(e => e.operator).sort(), ['Operator A', 'Operator B']);
+  await assertFails(setDoc(doc(target, 'profile_changes', 'forged'), {operator:'Other', fields:['name']}));
+  await assertFails(updateDoc(target, {created_by:'Replacement'}));
+  await assertFails(updateDoc(target, {'profile_edits.photo_url':'https://example.test/invalid'}));
+});
+
+test('image uploads are patient-scoped, preserve operator and visit metadata, and are removed with the patient', async () => {
+  const context = environment.unauthenticatedContext(), db = context.firestore(), storage = context.storage();
+  const image = new Blob([new Uint8Array([137,80,78,71])], {type:'image/png'});
+  const input = {kind:'injury',sessionId:'visit-one',caption:'Fixture',at:'',operator:'Image operator'};
+  await uploadPatientImage('PAT-A', crypto.randomUUID(), image, input, storage);
+  await uploadPatientImage('PAT-A', '', image, {...input, kind:'portrait',sessionId:null}, storage);
+  const saved = await loadPatientImages('PAT-A', storage);
+  assert.equal(saved.length, 2);
+  assert.equal(saved.find(i => i.kind === 'injury').sessionId, 'visit-one');
+  assert.ok(saved.every(i => i.operator === 'Image operator' && i.patientId === 'PAT-A'));
+  await assertFails(uploadPatientImage('MISSING', crypto.randomUUID(), image, input, storage));
+  await assertFails(uploadBytes(ref(storage,'patients/PAT-A/images/portrait'),new Uint8Array([1]),{contentType:'text/html'}));
+  await assertFails(list(ref(storage,'patients')));
+  await deletePatient('PAT-A', db, storage);
+  assert.equal((await loadPatientImages('PAT-A',storage)).length, 0);
 });
 const viewer=(email,claims={})=>environment.authenticatedContext(email,{email,email_verified:true,...claims}).firestore();
 test('anonymous visitors can list patients and read profiles and records',async()=>{
@@ -97,7 +139,7 @@ test('patient deletion clears every gateway record collection and preserves othe
     await setDoc(doc(db,'patients/PAT-B/readings/one'),{patient_id:'PAT-B'});
   });
   const db=environment.unauthenticatedContext().firestore();
-  await deletePatient('PAT-A',db);
+  await deletePatient('PAT-A',db,environment.unauthenticatedContext().storage());
   if((await getDoc(doc(db,'patients/PAT-A'))).exists()) throw new Error('Patient profile remains');
   for(const records of ['monitoring','readings','sessions','transcripts','care_events'])
     if(!(await getDocs(collection(db,'patients/PAT-A',records))).empty) throw new Error('Patient records remain');

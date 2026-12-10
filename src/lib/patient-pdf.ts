@@ -1,6 +1,6 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import type { Content, ContentText, TDocumentDefinitions } from 'pdfmake/interfaces';
-import { careMetadata, careTitle, dateLabel, measurementRows, offsetLabel, profileFields, type PatientReport, type RecordImage } from './patient-history';
+import { captureLocation, careMetadata, careTitle, dateLabel, humanize, measurementRows, offsetLabel, operatorLabel, profileFields, type PatientReport, type RecordImage } from './patient-history';
 import { traceGeometry, traceSvg } from './trace';
 
 const fonts = {
@@ -50,10 +50,10 @@ async function reportImage(image: RecordImage): Promise<Content> {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
     return { stack: [paragraph(image.label, 'subheading'), { image: canvas.toDataURL('image/jpeg', 0.9), fit: [380, 210] },
-      ...(image.at !== null ? [meta([dateLabel(image.at)])] : [])], unbreakable: true };
+      meta([operatorLabel(image.operator), image.at !== null && dateLabel(image.at)])], unbreakable: true };
   } catch {
     return { stack: [label(image.label), { text: 'Image could not be embedded. Open the original image reference.', link: new URL(image.url, location.href).href, color: '#116b59' },
-      ...(image.at !== null ? [meta([dateLabel(image.at)])] : [])] };
+      meta([operatorLabel(image.operator), image.at !== null && dateLabel(image.at)])] };
   }
 }
 
@@ -64,7 +64,11 @@ export async function downloadReport(report: PatientReport) {
   const content: Content[] = [paragraph('Patient history', 'title'), paragraph(patient.name, 'person'),
     meta([preview && 'Fictional preview record', 'Generated ' + dateLabel(generated)]),
     { table: { widths: [110,'*'], body: profileFields(patient).map(([k,v]) => [paragraph(k,'key'),paragraph(v)]) }, layout: tableLayout }];
-  if (patient.photo) content.push(await reportImage({ url: patient.photo, label: 'Patient photograph', at: null }));
+  if (patient.photo) content.push(await reportImage({ url: patient.photo, label: 'Patient photograph', at: null, operator: patient.photoOperator }));
+  if (report.profileChanges?.length) {
+    content.push(paragraph('Profile changes', 'section'));
+    for (const change of report.profileChanges) content.push(meta([dateLabel(change.at), operatorLabel(change.operator), change.fields.map(humanize).join(', ')]));
+  }
   content.push(paragraph('Visit history', 'section'));
   if (!visits.length) content.push(paragraph('No visits recorded.'));
   for (const visit of visits) {
@@ -77,7 +81,8 @@ export async function downloadReport(report: PatientReport) {
     }
     if (!visit.readings.length) content.push(paragraph('No sensor measurements recorded for this visit.', 'meta'));
     for (const r of visit.readings) {
-      content.push(label('Measurement capture'), meta([dateLabel(r.capturedAt), r.submissionId ?? r.id, r.deviceId, r.recordingMode]),
+      content.push(label('Measurement capture'), meta([dateLabel(r.capturedAt), operatorLabel(r.operator), r.submissionId ?? r.id, r.deviceId, r.recordingMode]),
+        paragraph('Recorded GPS location · ' + captureLocation(r), 'meta'),
         meta(['Gateway received ' + dateLabel(r.receivedAt), 'Uploaded ' + dateLabel(r.uploadedAt), r.radioSession && 'Radio session ' + r.radioSession,
           r.sequence != null && 'Sequence ' + r.sequence]));
       const rows = measurementRows(r);
@@ -98,7 +103,7 @@ export async function downloadReport(report: PatientReport) {
       }
     }
     for (const item of visit.transcripts) {
-      content.push(label('Transcription'), meta(['Transcript ' + item.id, item.language, item.deviceId, item.model, item.version, item.diarization, item.review, item.quality]),
+      content.push(label('Transcription'), meta(['Transcript ' + item.id, operatorLabel(item.operator), item.language, item.deviceId, item.model, item.version, item.diarization, item.review, item.quality]),
         meta(['Start ' + dateLabel(item.startedAt), item.endedAt != null && 'End ' + dateLabel(item.endedAt),
           item.receivedAt != null && 'Gateway received ' + dateLabel(item.receivedAt), item.uploadedAt != null && 'Uploaded ' + dateLabel(item.uploadedAt)]));
       if (item.fullText) content.push(paragraph(item.fullText));
@@ -106,7 +111,7 @@ export async function downloadReport(report: PatientReport) {
         content.push(meta([segment.speakerId, segment.startMs === null ? 'Time unrecorded' : offsetLabel(segment.startMs) + ' – ' + offsetLabel(segment.endMs), segment.quality]), paragraph(segment.text));
       if (!item.fullText && !item.segments.length) content.push(paragraph('No transcript text supplied.'));
     }
-    for (const im of session?.images ?? []) content.push(await reportImage(im));
+    for (const im of visit.images) content.push(await reportImage(im));
   }
   const record = await dataUrl(new Blob([JSON.stringify(report)], { type: 'application/json' }));
   const definition: TDocumentDefinitions = { info: { title: 'Immortals patient history', author: 'Immortals' },

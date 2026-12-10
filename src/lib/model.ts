@@ -5,6 +5,7 @@ export type Waveform = { times: number[]; values: number[]; unit: string; clear:
 export type Patient = {
   id: string; displayId?: string; name: string; age: number | null; sex: string;
   registeredAt: number | null; deviceId: string | null; ward: string | null;
+  createdBy?: string | null; editedBy?: string | null; editedAt?: number | null; photoOperator?: string | null;
   bed: string | null; clinician: string | null; contact: string | null; mobile?: string | null; photo?: string | null; notes: string | null;
 };
 export type Reading = {
@@ -15,12 +16,14 @@ export type Reading = {
   radioSession?: string | null; ecgEnabled?: boolean | null; tab?: { kind: string; text: string | null };
   waveforms: Partial<Record<'pulse' | 'ecg', Waveform>>;
   recordingMode?: string;
+  operator?: string | null;
 };
 export type Transcript = {
   id: string; patientId: string; sessionId: string | null; startedAt: number | null;
   language: string | null; model: string | null; endedAt?: number | null; deviceId?: string | null;
   quality?: string | null; review?: string | null; diarization?: string | null; version?: string | null;
   receivedAt?: number | null; uploadedAt?: number | null; fullText?: string | null;
+  operator?: string | null;
   segments: { startMs: number | null; endMs: number | null; speakerId: string; text: string; quality?: string | null }[];
 };
 export type MonitoringState = 'monitoring' | 'recorded' | 'stale' | 'waiting' | 'unknown';
@@ -48,17 +51,18 @@ export function timestamp(value: unknown): number | null {
   return seconds === null ? null : seconds * 1000 + nanos / 1e6;
 }
 export function normalizePatient(id: string, data: unknown): Patient {
-  const item = record(data), profile = record(item.profile_details);
-  const age = finite(item.age ?? profile.age);
+  const item = record(data), profile = record(item.profile_details), edits = record(item.profile_edits);
+  const age = finite(edits.age ?? item.age ?? profile.age);
   return {
-    id, displayId: text(item.patient_code) ?? text(item.patient_id) ?? id, name: text(item.name) ?? 'Unnamed patient',
+    id, displayId: text(item.patient_code) ?? text(item.patient_id) ?? id, name: text(edits.name) ?? text(item.name) ?? 'Unnamed patient',
     age: age !== null && age >= 0 && age <= 130 ? age : null,
-    sex: text(item.sex ?? profile.sex) ?? 'Not entered',
+    sex: text(edits.sex ?? item.sex ?? profile.sex) ?? 'Not entered',
     registeredAt: timestamp(item.created_at), deviceId: text(item.device_id),
-    ward: text(profile.ward ?? item.ward), bed: text(profile.bed ?? item.bed),
-    clinician: text(profile.clinician ?? profile.assigned_clinician),
-    mobile: text(item.mobile_number ?? profile.mobile_number),
-    photo: imageUrl(profile.photo_url), contact: text(profile.contact ?? profile.contact_information), notes: text(profile.notes),
+    createdBy: text(item.created_by), editedBy: text(edits.edited_by), editedAt: timestamp(edits.edited_at),
+    ward: text(edits.ward ?? profile.ward ?? item.ward), bed: text(edits.bed ?? profile.bed ?? item.bed),
+    clinician: text(edits.clinician ?? profile.clinician ?? profile.assigned_clinician),
+    mobile: text(edits.mobile_number ?? item.mobile_number ?? profile.mobile_number),
+    photo: imageUrl(profile.photo_url), contact: text(edits.contact ?? profile.contact ?? profile.contact_information), notes: text(edits.notes ?? profile.notes),
   };
 }
 export function normalizeReading(patientId: string, id: string, data: unknown): Reading | null {
@@ -104,7 +108,7 @@ export function normalizeReading(patientId: string, id: string, data: unknown): 
     uploadedAt: timestamp(item.uploaded_at), sensors, units, sequence: finite(item.sequence), radioSession: text(item.session_id),
     ecgEnabled: typeof item.ecg_enabled === 'boolean' ? item.ecg_enabled : null, submissionId: text(item.reading_id),
     tab: text(tab.kind) ? { kind: String(tab.kind), text: text(record(tab.data).text) } : undefined,
-    waveforms: waves, recordingMode: text(item.recording_mode) ?? undefined };
+    waveforms: waves, recordingMode: text(item.recording_mode) ?? undefined, operator: text(item.operator) ?? text(item.operator_name) };
 }
 
 function scalarValues(raw: Record<string, unknown>): Values {
@@ -136,7 +140,7 @@ export function normalizeTranscript(patientId: string, id: string, data: unknown
     language: text(item.language), model: text(item.transcription_model ?? item.model), version: text(item.model_version),
     quality: text(item.quality), review: text(item.review_status), diarization: text(item.diarization_model),
     endedAt: timestamp(item.ended_at), receivedAt: timestamp(item.received_at), uploadedAt: timestamp(item.uploaded_at),
-    deviceId: text(item.device_id), fullText: text(item.text), segments };
+    deviceId: text(item.device_id), operator: text(item.operator) ?? text(item.operator_name), fullText: text(item.text), segments };
 }
 export function monitoringState(reading: Reading | null, now: number): MonitoringState {
   if (!reading) return 'waiting';

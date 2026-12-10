@@ -1,24 +1,43 @@
 export const PATIENT_SEXES = ['Female', 'Male', 'Other', 'Prefer not to say'] as const;
 // Separate registrar namespace; sender v2 uses its XBee address suffix.
 export const WEBSITE_REGISTRAR = '57454201';
-export type PatientInput = { name: string; age: number; sex: string; mobile_number?: string };
+export type PatientInput = { name: string; age: number; sex: string; mobile_number?: string; created_by?: string };
 export type PatientProfile = PatientInput & {
   patient_id: string; patient_code: string; patient_uuid: string;
   created_at: string; age_recorded_at: string;
 };
 
-export function validatePatientInput(input: PatientInput): PatientInput {
-  if (typeof input.name !== 'string' || Array.from(input.name).some(character => character.charCodeAt(0) < 32)
-    || Array.from(input.name.trim()).length < 1 || Array.from(input.name.trim()).length > 80)
+export function patientName(name: string) {
+  if (typeof name !== 'string' || Array.from(name).some(character => character.charCodeAt(0) < 32)
+    || Array.from(name.trim()).length < 1 || Array.from(name.trim()).length > 80)
     throw new Error('Enter a patient name between 1 and 80 characters.');
-  if (!Number.isInteger(input.age) || input.age < 0 || input.age > 130)
+  return name.trim();
+}
+export function patientAge(age: number) {
+  if (!Number.isInteger(age) || age < 0 || age > 130)
     throw new Error('Age must be a whole number from 0 to 130.');
-  if (!PATIENT_SEXES.some(sex => sex === input.sex)) throw new Error('Choose a sex option.');
-  const mobile = input.mobile_number?.trim().replace(/[\s()-]/g, '');
-  if (mobile !== undefined && !/^\+?[0-9]{7,15}$/.test(mobile))
+  return age;
+}
+export function patientSex(value: string) {
+  if (!PATIENT_SEXES.some(sex => sex === value)) throw new Error('Choose a sex option.');
+  return value;
+}
+export function operatorName(value: string) {
+  const name = value.trim();
+  if (!name || Array.from(name).length > 80 || Array.from(value).some(c => c.charCodeAt(0) < 32))
+    throw Error('Enter an operator name of up to 80 characters.');
+  return name;
+}
+export function mobileNumber(value: string) {
+  const mobile = value.trim().replace(/[\s()-]/g, '');
+  if (!/^\+?[0-9]{7,15}$/.test(mobile))
     throw new Error('Enter a mobile number with 7 to 15 digits, including the country code if available.');
-  return { name: input.name.trim(), age: input.age, sex: input.sex,
-    ...(mobile === undefined ? {} : { mobile_number: mobile }) };
+  return mobile;
+}
+export function validatePatientInput(input: PatientInput): PatientInput {
+  return { name: patientName(input.name), age: patientAge(input.age), sex: patientSex(input.sex),
+    ...(input.mobile_number === undefined ? {} : { mobile_number: mobileNumber(input.mobile_number) }),
+    ...(input.created_by === undefined ? {} : { created_by: operatorName(input.created_by) }) };
 }
 
 export function registrationPrefix(now: Date): string {

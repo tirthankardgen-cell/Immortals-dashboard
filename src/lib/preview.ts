@@ -6,7 +6,7 @@ const captured = Date.parse('2026-11-11T14:42:00Z');
 const names = ['Demo Patient', 'Aanya Mehta', 'Arjun Rao', 'Meera Iyer',
   'Kabir Shah', 'Sara Thomas', 'Vihaan Nair', 'Zoya Khan'];
 export const previewPatients: Patient[] = names.map((name, i) => ({
-  id: `DEMO-${String(i+1).padStart(3, '0')}`, name, age: [32, 28, 46, 37, 54, 25, 41, 30][i],
+  id: `DEMO-${String(i+1).padStart(3, '0')}`, createdBy: i === 0 ? 'Sample registrar' : null, name, age: [32, 28, 46, 37, 54, 25, 41, 30][i],
   sex: i % 2 === 0 ? 'Male' : 'Female', registeredAt: captured - (i+1)*86400000,
   deviceId: i < 3 ? `DEMO-SENDER-${i+1}` : null, ward: ['A', 'A', 'B', 'B', 'C', 'A', 'B', 'C'][i],
   bed: String(i+1).padStart(2, '0'), clinician: 'Sample clinician', contact: null, mobile: i === 0 ? '+1 202 555 0143' : null,
@@ -29,10 +29,12 @@ function makeReading(patientId: string): Reading | null {
   const index = previewPatients.findIndex(patient => patient.id === patientId);
   if (index < 0 || index > 4) return null;
   return {
-    id: 'sample-reading-0', submissionId: 'sample-reading-0', recordingMode: 'submitted_snapshot', patientId, sessionId: `DEMO-SESSION-${index+1}`,
+    id: 'sample-reading-0', submissionId: 'sample-reading-0', recordingMode: 'submitted_snapshot', operator: 'Sample operator A', patientId, sessionId: `DEMO-SESSION-${index+1}`,
     deviceId: `DEMO-SENDER-${index+1}`, capturedAt: captured-index*120000,
     receivedAt: captured+500, uploadedAt: captured+800,
     sensors: {
+      ...(index === 0 ? { gps: { status: 'fix', ageSeconds: 0.2, capturedAt: captured - 200,
+        values: { latitude: 24, longitude: 85 } } } : {}),
       pulse: { status: 'Preview measurement', ageSeconds: .1,
         values: { heart_rate_bpm: 76+index*2, spo2_percent: 98.7-index*.2, quality_percent: 94 } },
       ecg: { status: 'Preview waveform', ageSeconds: .1,
@@ -47,14 +49,14 @@ function makeHistory(patientId: string): Reading[] {
   const reading = previewReading(patientId);
   if (reading && !reading.sensors.pulse) return [reading];
   return reading ? Array.from({ length: 2 }, (_, i) => ({ ...reading, id: 'sample-reading-'+i, submissionId: 'sample-reading-'+i, sessionId: i ? 'DEMO-EARLIER' : reading.sessionId,
-    capturedAt: reading.capturedAt! - i * 86400000, receivedAt: reading.receivedAt! - i * 86400000, uploadedAt: reading.uploadedAt! - i * 86400000, sensors: { ...reading.sensors,
+    operator: i ? 'Sample operator B' : 'Sample operator A', capturedAt: reading.capturedAt! - i * 86400000, receivedAt: reading.receivedAt! - i * 86400000, uploadedAt: reading.uploadedAt! - i * 86400000, sensors: { ...reading.sensors,
       pulse: { ...reading.sensors.pulse!, values: { ...reading.sensors.pulse!.values,
         heart_rate_bpm: 76+[0, 2, -1, 3, 1, -2, 0][i] } } } })) : [];
 }
 function makeTranscripts(patientId: string): Transcript[] {
   return ['DEMO-001','DEMO-006'].includes(patientId) ? [{ id: 'sample-transcript', patientId,
     sessionId: patientId === 'DEMO-006' ? 'DEMO-SPEECH' : 'DEMO-SESSION-1', startedAt: captured-180000, language: 'English, বাংলা, हिन्दी',
-    model: 'Sample transcription', segments: [
+    operator: 'Sample speech operator', model: 'Sample transcription', segments: [
       { startMs: 0, endMs: 3800, speakerId: 'Speaker 1', text: 'Please keep your hand relaxed while we take the readings.' },
       { startMs: 4600, endMs: 7400, speakerId: 'Speaker 2', text: 'Okay, I am ready.' },
       { startMs: 8100, endMs: 11600, speakerId: 'Speaker 1', text: 'ধন্যবাদ। धन्यवाद। Thank you.' },

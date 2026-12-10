@@ -1,4 +1,5 @@
 import { finite, imageUrl, record, text, timestamp, type Patient, type Reading, type Transcript } from './model.ts';
+import type { PatientImage } from './patient-images.ts';
 
 export const careLabels: Record<string, string> = {
   checkup: 'Checkup', recommended: 'Recommended', not_recommended: 'Not recommended',
@@ -6,17 +7,17 @@ export const careLabels: Record<string, string> = {
   note: 'Clinical note', summary: 'Encounter summary',
 };
 export type CareEvent = { id: string; patientId: string; sessionId: string | null; at: number | null;
-  category: string; text: string; author: string | null; model: string | null; version: string | null;
+  category: string; text: string; author: string | null; operator?: string | null; model: string | null; version: string | null;
   review: string | null; sources: string[]; language: string | null; quality: string | null;
   deviceId: string | null; receivedAt: number | null; uploadedAt: number | null };
-export type RecordImage = { url: string; label: string; at: number | null };
+export type RecordImage = { url: string; label: string; at: number | null; operator?: string | null };
 export type Session = { id: string; patientId: string; startedAt: number | null; endedAt: number | null;
   deviceId: string | null; mode: string | null; images: RecordImage[] };
 export function normalizeCare(patientId: string, id: string, raw: unknown): CareEvent | null {
   const item = record(raw), content = text(item.text);
   if (!content || (item.patient_id && item.patient_id !== patientId)) return null;
   return { id, patientId, at: timestamp(item.captured_at), sessionId: text(item.monitoring_session_id),
-    category: text(item.category) ?? 'note', text: content, author: text(item.recorded_by), model: text(item.model),
+    category: text(item.category) ?? 'note', text: content, author: text(item.recorded_by), operator: text(item.operator) ?? text(item.operator_name), model: text(item.model),
     version: text(item.model_version), review: text(item.review_status), language: text(item.language),
     quality: text(item.quality), deviceId: text(item.device_id), receivedAt: timestamp(item.received_at),
     uploadedAt: timestamp(item.uploaded_at), sources: Array.isArray(item.source_refs) ? item.source_refs.flatMap(v => text(v) ?? []) : [] };
@@ -26,23 +27,37 @@ export function normalizeSession(patientId: string, id: string, raw: unknown): S
   if ((item.patient_id && item.patient_id !== patientId) || (item.monitoring_session_id && item.monitoring_session_id !== id)) return null;
   const images = (Array.isArray(item.image_references) ? item.image_references : []).flatMap(v => {
     const ref = record(v), url = imageUrl(ref.url);
-    return url ? [{ url, label: text(ref.caption) ?? text(ref.kind) ?? 'Visit image', at: timestamp(ref.captured_at) }] : [];
+    return url ? [{ url, label: text(ref.caption) ?? text(ref.kind) ?? 'Visit image', at: timestamp(ref.captured_at), operator: text(ref.operator) }] : [];
   });
   return { id, patientId, startedAt: timestamp(item.started_at), endedAt: timestamp(item.ended_at),
     deviceId: text(item.device_id), mode: text(item.recording_mode), images };
 }
 
-export type Visit = { id: string | null; session?: Session; at: number | null; readings: Reading[]; care: CareEvent[]; transcripts: Transcript[] };
-export type PatientReport = { patient: Patient; visits: Visit[]; preview: boolean };
-export function buildVisits(patientId: string, sessions: Session[], history: Reading[], latest: Reading | null, transcripts: Transcript[], care: CareEvent[]): Visit[] {
+export type Visit = { id: string | null; session?: Session; at: number | null; readings: Reading[]; care: CareEvent[]; transcripts: Transcript[]; images: RecordImage[] };
+export type ProfileChange = { id: string; at: number | null; operator: string | null; fields: string[] };
+export function normalizeProfileChange(patientId: string, id: string, raw: unknown): ProfileChange | null {
+  const d = record(raw);
+  if (d.patient_id !== patientId || !Array.isArray(d.fields)) return null;
+  return {id, at: timestamp(d.edited_at), operator: text(d.operator), fields: d.fields.filter((v): v is string => typeof v === 'string')};
+}
+export type PatientReport = { patient: Patient; visits: Visit[]; preview: boolean; profileChanges?: ProfileChange[] };
+export function buildVisits(patientId: string, sessions: Session[], history: Reading[], latest: Reading | null, transcripts: Transcript[], care: CareEvent[], images: PatientImage[] = []): Visit[] {
   const groups = new Map<string | null, Visit>();
   function group(id: string | null, at: number | null) {
-    const visit = groups.get(id) ?? { id, at, readings: [], care: [], transcripts: [] };
+    const visit = groups.get(id) ?? { id, at, readings: [], care: [], transcripts: [], images: [] };
     if (at !== null && (visit.at === null || at > visit.at)) visit.at = at;
     groups.set(id, visit);
     return visit as Visit;
   }
-  sessions.filter(s => s.patientId === patientId).forEach(s => { group(s.id, s.startedAt).session = s; });
+  sessions.filter(s => s.patientId === patientId).forEach(s => {
+    const visit = group(s.id, s.startedAt);
+    visit.session = s;
+    visit.images.push(...s.images);
+  });
+  const currentPortrait = images.find(im => im.kind === 'portrait' && im.patientId === patientId);
+  for (const image of images) {
+    if (image.patientId === patientId && image !== currentPortrait) group(image.sessionId, image.at).images.push(image);
+  }
   care.filter(e => e.patientId === patientId).forEach(e => group(e.sessionId, e.at).care.push(e));
   transcripts.filter(t => t.patientId === patientId).forEach(t => group(t.sessionId, t.startedAt).transcripts.push(t));
   const readings = history.filter(r => r.patientId === patientId);
@@ -55,7 +70,7 @@ export function buildVisits(patientId: string, sessions: Session[], history: Rea
     const g = group(r.sessionId, r.capturedAt), id = r.submissionId ?? r.id;
     if (r.tab?.text && ['input', 'note'].includes(r.tab.kind) && !g.care.some(c => c.id === id)) {
       const note = normalizeCare(patientId, id, { text: r.tab.text, captured_at: r.capturedAt,
-        monitoring_session_id: r.sessionId, device_id: r.deviceId, received_at: r.receivedAt, uploaded_at: r.uploadedAt });
+        monitoring_session_id: r.sessionId, device_id: r.deviceId, operator: r.operator, received_at: r.receivedAt, uploaded_at: r.uploadedAt });
       if (note) g.care.push(note);
     }
     if (!r.tab || hasMeasurements(r) || r.tab.kind === 'temperature') g.readings.push(r);
@@ -104,14 +119,28 @@ const indiaTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', y
   day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 export const dateLabel = (at: number | null | undefined) => at == null || !Number.isFinite(new Date(at).getTime())
   ? 'Time unavailable' : indiaTime.format(at) + ' IST';
+export function captureLocation(reading: Reading) {
+  const gps = reading.sensors.gps;
+  if (!gps) return 'Not recorded';
+  if (gps.status !== 'fix') return gps.status === 'no_fix' ? 'No GPS fix' : 'GPS fix unavailable';
+  const latitude = finite(gps.values.latitude), longitude = finite(gps.values.longitude);
+  if (latitude === null || longitude === null || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return 'GPS fix unavailable';
+  if ((gps.ageSeconds !== null && gps.ageSeconds > 3) ||
+      (gps.capturedAt != null && reading.capturedAt !== null && Math.abs(reading.capturedAt - gps.capturedAt) > 3000))
+    return 'No fresh GPS fix at capture';
+  const coordinates = Math.abs(latitude).toFixed(6) + '° ' + (latitude < 0 ? 'S' : 'N') + ', ' +
+    Math.abs(longitude).toFixed(6) + '° ' + (longitude < 0 ? 'W' : 'E');
+  return coordinates + (gps.capturedAt != null ? ' · Fix ' + dateLabel(gps.capturedAt) : '');
+}
 export function offsetLabel(ms: number | null) {
   if (ms === null) return 'Time unrecorded';
   const seconds = Math.floor(ms / 1000);
   return String(Math.floor(seconds / 60)) + ':' + String(seconds % 60).padStart(2, '0') + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
 }
 export const careTitle = (e: CareEvent) => careLabels[e.category] ?? humanize(e.category);
+export const operatorLabel = (name: string | null | undefined) => name ? 'Operator · ' + name : 'Operator not recorded';
 export const careMetadata = (e: CareEvent) => [
-  e.author && 'Recorded by ' + e.author, e.model && 'Model ' + e.model, e.version, e.language,
+  operatorLabel(e.operator), e.author && 'Recorded by ' + e.author, e.model && 'Model ' + e.model, e.version, e.language,
   e.review || (e.category === 'ai_suggestion' ? 'Review status unrecorded' : null), e.quality,
   e.sources.length > 0 && 'Sources · ' + e.sources.join(', '),
 ].filter(Boolean).join(' · ');
@@ -119,6 +148,9 @@ export const profileFields = (p: Patient) => [
   ['Patient ID', p.displayId ?? p.id], ...(p.displayId && p.displayId !== p.id ? [['Record ID', p.id]] : []),
   ['Age', p.age === null ? 'Not recorded' : p.age + ' years'], ['Sex', p.sex],
   ['Mobile number', p.mobile ?? 'Not recorded'], ['Registered', dateLabel(p.registeredAt)],
+  ['Patient creator', p.createdBy ?? 'Operator not recorded'],
+  ...(p.editedBy ? [['Last edited by', p.editedBy + ' · ' + dateLabel(p.editedAt)]] : []),
+  ...(p.photoOperator ? [['Photo uploaded by', p.photoOperator]] : []),
   ...[['Clinician',p.clinician], ['Ward',p.ward], ['Bed',p.bed], ['Other contact',p.contact], ['Device',p.deviceId], ['Profile notes',p.notes]]
     .flatMap(([label,value]) => value ? [[label!, value]] : []),
 ];

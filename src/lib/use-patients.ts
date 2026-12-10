@@ -4,7 +4,7 @@ import { collection, doc, getDoc, getDocs, documentId, limit, orderBy, query, st
 import { useWorkspace } from '@/components/workspace-provider';
 import { dataError, getFirebase, type DataError } from './firebase';
 import { normalizePatient, normalizeReading, normalizeTranscript, record, text, type Patient, type Reading, type Transcript } from './model';
-import { hasMeasurements, normalizeSession, normalizeCare } from './patient-history';
+import { hasMeasurements, normalizeSession, normalizeCare, normalizeProfileChange } from './patient-history';
 import { previewHistory, previewPatients, previewReading, previewTranscripts, previewCare, previewSessions } from './preview';
 
 export type DataState<T> = { key: string; status: 'loading' | 'ready' | 'error';
@@ -82,6 +82,10 @@ export function useTranscripts(id: string): DataState<Transcript[]> {
 export function useCare(id: string) {
   const decode = useCallback((docId: string, raw: unknown) => normalizeCare(id, docId, raw), [id]);
   return useLiveCollection('patients/' + id + '/care_events', decode, previewCare(id));
+}
+export function useProfileChanges(id: string) {
+  const decode = useCallback((docId: string, raw: unknown) => normalizeProfileChange(id, docId, raw), [id]);
+  return useLiveCollection('patients/' + id + '/profile_changes', decode, []);
 }
 export function useSessions(id: string) {
   const decode = useCallback((docId: string, raw: unknown) => normalizeSession(id, docId, raw), [id]);

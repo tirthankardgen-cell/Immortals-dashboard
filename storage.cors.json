@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://immortals-dashboard.vercel.app"],
+    "method": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    "responseHeader": ["Content-Type", "Content-Length", "Cache-Control", "ETag", "Authorization", "X-Firebase-Storage-Version", "X-Goog-Upload-Protocol"],
+    "maxAgeSeconds": 3600
+  }
+]

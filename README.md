@@ -1,6 +1,6 @@
 # Immortals patient dashboard
 
-The Immortals patient directory is a continuous, searchable list. Each patient has a single scrolling record with profile and mobile number, dated visits, all supplied measurements, ECG rhythm strips and optical waveforms, prescriptions/injury image references, speaker-labelled transcripts, clinician decisions, AI suggestions and treatment outcomes. The full-history PDF includes the original capture-time graphs and a machine-readable attachment. See the [patient history and Firestore contract](docs/PATIENT_HISTORY.md).
+The Immortals patient directory is a continuous, searchable list. Open a patient and use the left panel to switch between **Patient profile**, **Latest readings**, **Visit history** and **Transcription**. The profile shows the patient's mobile number. Visit history groups measurements, ECG and optical waveforms, clinician decisions, AI suggestions, treatment outcomes and available prescription or injury images by visit. Transcription shows the original speaker-labelled text. **Download full PDF** on any view exports the whole record, including capture-time graphs and a machine-readable attachment. See the [patient history and Firestore contract](docs/PATIENT_HISTORY.md).
 
 In the complete Immortals workspace, the
 [master project plan](../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md) governs the
@@ -63,15 +63,17 @@ The [record contract](docs/PATIENT_HISTORY.md) defines the patient profile, sess
 
 ## Patient registration and access
 
-The dashboard opens directly to the patient directory. New registrations collect name, age, sex and mobile number. The website uses India registration dates, registrar `57454201` and an atomic daily counter to allocate the same ID format as the sender. Older profiles without a phone remain readable. Preview mode uses fictional records.
+The dashboard opens directly to the patient directory. New registrations collect name, age, sex, mobile number and the patient creator's name. The website uses India registration dates, registrar `57454201` and an atomic daily counter. Each vitals capture shows its own recording operator and recorded GPS location where available. Older and partial records can omit these fields.
 
-The owner's existing temporary public read, registration and confirmed-deletion rules still govern this workspace. The rule schema admits the additional mobile string on creation. Deletion clears the known monitoring, reading, session, transcript and care-event collections before the profile. The current website includes no login flow. The owner is designing future access separately.
+On **Patient profile**, choose **Edit patient details** to correct demographics, contact details, ward, bed, clinician or notes. Each save records the editing operator and changed fields in visit history. Use **Add patient photo** for a portrait and **Add visit image** in visit history for a prescription or injury. Images and operator attribution appear in the full PDF. Fictional preview records are read-only.
 
-Deploy the profile schema to the linked Firebase project independently of a Vercel build.
+The current workspace allows visitors to view, register, edit profile details, upload images and confirm patient deletion without signing in. Operator names are entered by the person recording the action. Measurements and clinical entries come from the receiver. Firestore and Storage rules deploy independently of Vercel.
 
 ```sh
-npx firebase-tools@15.35.0 deploy --only firestore:rules --project immortals-3
+npx firebase-tools@15.35.0 deploy --only firestore:rules,storage --project immortals-3
 ```
+
+The default Firebase Storage bucket is `immortals-3.firebasestorage.app` in `asia-south1`. Its [CORS configuration](storage.cors.json) permits the deployed dashboard origin to fetch images for PDF embedding. The Firebase Storage service agent uses `roles/firebaserules.firestoreServiceAgent` to check the patient document before uploads. The [record contract](docs/PATIENT_HISTORY.md) covers storage paths, deletion and emulator setup.
 
 ## Titles and sharing previews
 
@@ -119,7 +121,7 @@ npm run check
 
 This runs ESLint, strict TypeScript checking, meaningful Node tests for patient
 association/freshness/signal distinctions/waveform gaps, and a production build.
-Browser QA covers continuous scrolling, search, the grid view, complete and partial records, report downloads, and responsive layouts. In the complete workspace, retained browser captures
+Browser QA covers the continuous directory, search, the grid view, patient section navigation, complete and partial records, report downloads, and responsive layouts. In the complete workspace, retained browser captures
 are grouped under `../artifacts/screenshots/website/playwright` and browser session
 logs under `../artifacts/browser/website-session`. New standalone captures can use
 the ignored `output/playwright` folder. Deployment credentials, `.env.local`,

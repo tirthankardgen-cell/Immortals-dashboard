@@ -7,7 +7,8 @@ service cloud.firestore {
     function validProfile(data, patientId) {
       return patientId.matches('IMM-[0-9]{8}-57454201-([0-9]{5}|[1-9][0-9]{5,8})')
         && data.keys().hasAll(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at'])
-        && data.keys().hasOnly(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at', 'mobile_number'])
+        && data.keys().hasOnly(['patient_id', 'patient_code', 'patient_uuid', 'name', 'age', 'sex', 'created_at', 'age_recorded_at', 'mobile_number', 'created_by'])
+        && (!('created_by' in data) || validName(data.created_by))
         && (!('mobile_number' in data) || (data.mobile_number is string && data.mobile_number.matches('[+]?[0-9]{7,15}')))
         && data.patient_id == patientId && data.patient_code == patientId
         && data.patient_uuid is string
@@ -19,6 +20,27 @@ service cloud.firestore {
         && data.created_at is string
         && data.created_at.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z')
         && data.age_recorded_at == data.created_at;
+    }
+    function validName(value) {
+      return value is string && value.matches('[^\\x00-\\x1F]{1,80}') && value.matches('.*[^ ].*');
+    }
+    function shortField(data, key, limit) {
+      let value = data.get(key, '');
+      return value is string && value.size() <= limit;
+    }
+    function validEdit(patientId) {
+      let data = request.resource.data.profile_edits;
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profile_edits'])
+        && !resource.data.get('image_uploads_closed', false) && data is map
+        && data.keys().hasOnly(['name','age','sex','mobile_number','clinician','ward','bed','contact','notes','edited_by','edited_at','edit_id'])
+        && data.edit_id.matches('[A-Za-z0-9]{20}') && getAfter(/databases/$(database)/documents/patients/$(patientId)/profile_changes/$(data.edit_id)).data.edited_at == request.time
+        && validName(data.edited_by) && data.edited_at == request.time
+        && (!('name' in data) || validName(data.name))
+        && (!('age' in data) || (data.age is int && data.age >= 0 && data.age <= 130))
+        && (!('sex' in data) || data.sex in ['Female','Male','Other','Prefer not to say'])
+        && (data.get('mobile_number','') == '' || data.mobile_number.matches('[+]?[0-9]{7,15}'))
+        && shortField(data,'clinician',120) && shortField(data,'ward',80) && shortField(data,'bed',40)
+        && shortField(data,'contact',200) && shortField(data,'notes',2000);
     }
     function registrationCounterMatches(patientId) {
       let parts = patientId.split('-');
@@ -42,8 +64,22 @@ service cloud.firestore {
     match /patients/{patientId} {
       allow read: if true;
       allow create: if validProfile(request.resource.data, patientId) && registrationCounterMatches(patientId);
-      allow update: if false;
+      allow update: if (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['image_uploads_closed'])
+        && request.resource.data.image_uploads_closed == true) || validEdit(patientId);
       allow delete: if true;
+      match /profile_changes/{editId} {
+        function matchesEdit() {
+          let path = /databases/$(database)/documents/patients/$(patientId);
+          let before = get(path).data.get('profile_edits',{});
+          let after = getAfter(path).data.profile_edits;
+          let data = request.resource.data;
+          return data.keys().hasOnly(['patient_id','operator','edited_at','fields'])
+            && data.patient_id == patientId && data.edited_at == request.time && data.operator == after.edited_by
+            && after.edit_id == editId && after.edited_at == request.time && data.fields is list && data.fields.size() > 0
+            && data.fields.toSet() == after.diff(before).affectedKeys().difference(['edited_at','edited_by','edit_id'].toSet());
+        }
+        allow create: if matchesEdit();
+      }
       match /{record=**} {
         allow read: if true;
         allow create, update: if false;
