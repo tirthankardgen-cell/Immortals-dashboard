@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 
-export const SITE_URL = 'https://immortals-dashboard.vercel.app';
+export const SITE_URL = 'https://amar-connect.vercel.app';
 export const PROJECT_NAME = 'AMAR — Automated Medical Assessment & Recording';
 export const PLATFORM_NAME = 'AMAR Connect';
 export const THEME_COLOR = '#1e2225';

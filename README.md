@@ -68,7 +68,7 @@ The standalone repository root is the Vercel project root. The public home, prod
 
 Production and staging share Firebase project `immortals-3`. Production uses the original database, bucket and staff sign-in directory. The protected pilot branch uses the `staff-staging` database, a dedicated bucket, an Identity Platform tenant and separate service accounts. The public demo uses bundled fictional records. [Environment settings, administrator sign-in and release commands](docs/STAFF_ACCESS.md#hosted-pilot-and-cutover)
 
-[Website repository](https://github.com/tirthankardgen-cell/Immortals-dashboard) · [Production website](https://immortals-dashboard.vercel.app)
+[Website repository](https://github.com/tirthankardgen-cell/Immortals-dashboard) · [AMAR Connect production website](https://amar-connect.vercel.app/)
 
 ## Validation
 

@@ -60,10 +60,11 @@ Run `npm run dev`. Issue the first invitation from an administrator's terminal. 
 node --env-file=.env.local scripts/bootstrap-staff.ts administrator@example.invalid http://127.0.0.1:3000 demo-immortals
 ```
 
-For a designated **existing** verified Firebase account, append its UID after the project argument. The trusted command matches its email, UID and active status, binds the first-admin record transactionally, and can be retried. The owner opens **AMAR Command**, chooses **Continue with Google**, enrolls a phone with country code, and signs in again to verify the second factor. **Forgot password?** sends a recovery email for password accounts. A lost second factor requires identity verification through the organization's recovery process. [Production administrator login](https://immortals-dashboard.vercel.app/login?role=admin)
+For a designated **existing** verified Firebase account, append its UID after the project argument. The trusted command matches its email, UID and active status, binds the first-admin record transactionally, and can be retried. The owner opens **AMAR Command**, chooses **Continue with Google**, enrolls a phone with country code, and signs in again to verify the second factor. **Forgot password?** sends a recovery email for password accounts. A lost second factor requires identity verification through the organization's recovery process. [Production administrator login](https://amar-connect.vercel.app/login?role=admin)
 
 ## Hosted pilot and cutover
 
+- Google sign-in on the production website requires `amar-connect.vercel.app` in Firebase Authentication's authorized domains. Direct browser access to Cloud Storage uses the production origin in the [bucket CORS configuration](../storage.cors.json).
 - Both environments use the existing Blaze project `immortals-3`. The signed-out home is `/`. A verified session returns the user to their role dashboard. Older visits retain their patient, event and session IDs, timestamps, attribution and missing values in the original database. Add consent grants and verified site mappings when authorized. No clinical data copy or import is required.
 
 | Host scope | `STAFF_FIRESTORE_DATABASE_ID` | `STAFF_STORAGE_BUCKET` | `STAFF_AUTH_TENANT_ID` |
