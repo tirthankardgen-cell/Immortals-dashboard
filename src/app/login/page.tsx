@@ -3,13 +3,16 @@ import { StaffLogin } from '@/components/staff-login';
 import { PublicSite } from '@/components/public-site';
 import Link from 'next/link';
 import { staffSignInAvailable } from '@/server/firebase';
+import { portalNames, privateDestination, signInPortal } from '@/lib/staff';
 export const dynamic = 'force-dynamic';
 export const metadata = {
-  title: 'Doctor and operator login',
+  title: 'Staff sign-in',
   robots: { index: false, follow: false },
   referrer: 'no-referrer' as const,
 };
-export default function Login() {
+export default async function Login({ searchParams }: { searchParams: Promise<{ role?: string; next?: string }> }) {
+  const query = await searchParams;
+  const portal = signInPortal(query.role ?? null, privateDestination(query.next));
   return (
     <PublicSite loginPage>
       <div className="login-wrap">
@@ -19,7 +22,7 @@ export default function Login() {
           </Suspense>
         ) : (
           <section className="public-form surface">
-            <h1>Doctor and operator login</h1>
+            <h1>{portalNames[portal]}</h1>
             <p>
               Staff onboarding is awaiting configuration. Your clinic administrator will provide an
               invitation when it opens.

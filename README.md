@@ -1,10 +1,14 @@
-# Immortals website and staff dashboard
+# AMAR Connect
+
+AMAR Connect is the web platform for **AMAR — Automated Medical Assessment & Recording**. AMAR Clinical serves clinicians, AMAR Centre serves hospital and screening centre operators, and AMAR Command serves the central administrator. Government departments can find the project contact through AMAR Public Health while department reporting is planned.
+
+The website bundles its artwork. From this checkout, `node scripts/generate-brand-assets.mjs` rebuilds the wordmark, ECG lockup, sharing card and app icons from the three original PNGs in the parent project. A standalone checkout can pass the directory containing those originals as the script argument. The home page shows the Module 2 interface rendered locally at 1024 × 600.
 
 The public home introduces offline field screening. Visitors can explore the fictional demo. Invited doctors, administrators and device operators enter their own workspaces through staff sign-in. [Doctor profile creation and staff setup](docs/STAFF_ACCESS.md)
 
 The doctor's patient directory is a continuous, searchable list of authorized records. Open a patient and use the left panel to switch between **Patient profile**, **Latest readings**, **Visit history** and **Transcription**. The profile shows the patient's mobile number. Visit history groups measurements, ECG and optical waveforms, clinician decisions, AI suggestions, treatment outcomes and available prescription or injury images by visit. Transcription shows the original speaker-labelled text. With complete export permission, **Download full PDF** on any view exports the whole record, including capture-time graphs and a machine-readable attachment. See the [patient history and Firestore contract](docs/PATIENT_HISTORY.md).
 
-In the complete Immortals workspace, the
+In the complete AMAR workspace, the
 [master project plan](../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md) governs the
 whole project. The [bundled two-phase document](docs/PROJECT_UPGRADE_PLAN.md)
 is a dated website implementation snapshot. The wider master document and Pi

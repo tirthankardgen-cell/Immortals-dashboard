@@ -8,7 +8,7 @@ import {
   field,
   key,
   keys,
-  loginTitles,
+  portalNames,
   reject,
   roles,
   type Role,
@@ -221,7 +221,7 @@ export async function startSession(input: Record<string, unknown>) {
     if (!current && !matches(invited, input.invite)) return denied();
     const role = (current || invited)!.role as Role;
     if (input.loginRole !== undefined && input.loginRole !== role)
-      reject(403, 'login_role', 'Choose ' + loginTitles[role] + ' to sign in with this account.');
+      reject(403, 'login_role', 'Choose ' + portalNames[role] + ' to sign in with this account.');
     if (role !== 'device_operator' && !id.firebase?.sign_in_second_factor)
       reject(403, 'mfa_required', 'Verify your second factor to continue.');
     if (current) return publicStaff(id.uid, current);

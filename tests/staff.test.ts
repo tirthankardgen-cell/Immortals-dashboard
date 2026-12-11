@@ -5,6 +5,8 @@ import {
   doctorProfile,
   eligible,
   privateDestination,
+  portalNames,
+  signInPortal,
   visitPermission,
   type Grant,
   type Staff,
@@ -84,6 +86,12 @@ test('a limited visit grant holds unscoped, other-site and unauthorized record t
   assert.equal(visitPermission([grant], 'a', 'two', 'readings'), false);
   assert.equal(visitPermission([grant], 'a', 'one', 'images'), false);
   assert.equal(visitPermission([grant], 'a', 'one', 'readings', true), false);
+});
+test('portal names follow the selected membership or the requested workspace', () => {
+  assert.equal(portalNames[signInPortal(null, '/dashboard/admin')], 'AMAR Command');
+  assert.equal(portalNames[signInPortal(null, '/dashboard/operations')], 'AMAR Centre');
+  assert.equal(portalNames[signInPortal(null, '/dashboard/patients')], 'AMAR Clinical');
+  assert.equal(signInPortal('doctor', '/dashboard/admin'), 'doctor');
 });
 test('sign-in destinations retain only private workspace routes', () => {
   assert.equal(

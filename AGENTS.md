@@ -8,9 +8,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Immortals project plan
+## AMAR project plan
 
-When this repository is inside the full Immortals workspace, read
+When this repository is inside the full AMAR workspace, read
 `../docs/planning/IMMORTALS_MASTER_PROJECT_DOCUMENT_v2.md` as the main project plan and follow
 the parent `AGENTS.md`. The document in `docs/PROJECT_UPGRADE_PLAN.md` is a dated
 website implementation snapshot. Keep this folder as the standalone website

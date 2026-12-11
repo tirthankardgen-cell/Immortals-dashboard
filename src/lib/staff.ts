@@ -1,13 +1,18 @@
 export const roles = ['super_admin', 'doctor', 'device_operator'] as const;
 export type Role = (typeof roles)[number];
-export const loginTitles: Record<Role, string> = {
-  doctor: 'Doctor login', device_operator: 'Operator login', super_admin: 'Administrator login',
+export const portalNames: Record<Role, string> = {
+  doctor: 'AMAR Clinical', device_operator: 'AMAR Centre', super_admin: 'AMAR Command',
 };
 export const roleNames: Record<Role, string> = {
   super_admin: 'Super admin',
   doctor: 'Doctor',
   device_operator: 'Device operator',
 };
+export function signInPortal(requested: string | null, destination: string): Role {
+  if (requested === 'admin' || (!requested && destination.startsWith('/dashboard/admin'))) return 'super_admin';
+  if (requested === 'operator' || (!requested && destination.startsWith('/dashboard/operations'))) return 'device_operator';
+  return 'doctor';
+}
 export const sections = ['profile', 'readings', 'care', 'transcripts', 'images'] as const;
 export type Section = (typeof sections)[number];
 export type DoctorProfile = { name: string; specialty: string; registration: string; council: string };

@@ -35,7 +35,7 @@ function words(value: string): ContentText[] {
 const paragraph = (value: string, style?: string): ContentText => ({ text: words(value), style });
 const meta = (parts: (string | false | null | undefined)[]) => paragraph(parts.filter(Boolean).join('  ·  '), 'meta');
 const label = (value: string) => paragraph(value, 'subheading');
-const tableLayout = { hLineWidth: () => 0.4, vLineWidth: () => 0, hLineColor: () => '#cfdbd7',
+const tableLayout = { hLineWidth: () => 0.4, vLineWidth: () => 0, hLineColor: () => '#d5e1e0',
   paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 4, paddingBottom: () => 4 };
 async function reportImage(image: RecordImage): Promise<Content> {
   try {
@@ -52,7 +52,7 @@ async function reportImage(image: RecordImage): Promise<Content> {
     return { stack: [paragraph(image.label, 'subheading'), { image: canvas.toDataURL('image/jpeg', 0.9), fit: [380, 210] },
       meta([operatorLabel(image.operator), image.at !== null && dateLabel(image.at)])], unbreakable: true };
   } catch {
-    return { stack: [label(image.label), { text: 'Image could not be embedded. Open the original image reference.', link: new URL(image.url, location.href).href, color: '#116b59' },
+    return { stack: [label(image.label), { text: 'Image could not be embedded. Open the original image reference.', link: new URL(image.url, location.href).href, color: '#006d67' },
       meta([operatorLabel(image.operator), image.at !== null && dateLabel(image.at)])] };
   }
 }
@@ -90,7 +90,7 @@ export async function downloadReport(report: PatientReport) {
           r.sequence != null && 'Sequence ' + r.sequence]));
       const rows = measurementRows(r);
       if (rows.length) content.push({ table: { headerRows: 1, widths: [85,105,75,'*'],
-        body: [[...['Source','Field','Reading','Quality / source time'].map(s => ({ text: s, style: 'th', fillColor: '#e7f2ee' }))],
+        body: [[...['Source','Field','Reading','Quality / source time'].map(s => ({ text: s, style: 'th', fillColor: '#e1f5f2' }))],
           ...rows.map(row => [row.sensor,row.label === 'Estimated SpO₂' ? 'Estimated SpO2' : row.label,row.value + (row.unit ? ' ' + row.unit : ''),[row.status,row.sourceTime].filter(Boolean).join(' · ')].map(v => paragraph(v)))] }, layout: tableLayout });
       else content.push(paragraph('No sensor values supplied.', 'meta'));
       for (const kind of ['ecg','pulse'] as const) {
@@ -117,17 +117,17 @@ export async function downloadReport(report: PatientReport) {
     for (const im of visit.images) content.push(await reportImage(im));
   }
   const record = await dataUrl(new Blob([JSON.stringify(report)], { type: 'application/json' }));
-  const definition: TDocumentDefinitions = { info: { title: 'Immortals patient history', author: 'Immortals' },
-    pageSize: 'A4', pageMargins: [46,52,46,48], defaultStyle: { font: 'Record', fontSize: 9, color: '#19352e', lineHeight: 1.16 },
+  const definition: TDocumentDefinitions = { info: { title: 'AMAR Clinical patient history', author: 'AMAR Connect' },
+    pageSize: 'A4', pageMargins: [46,52,46,48], defaultStyle: { font: 'Record', fontSize: 9, color: '#1e2225', lineHeight: 1.16 },
     // Start each care decision with its heading, while letting a long note flow onto later pages.
     pageBreakBefore: (node, page) => Boolean(node.id?.endsWith('-heading') &&
       !page.getFollowingNodesOnPage().some(next => next.id === node.id?.slice(0, -'-heading'.length))),
-    header: { text: 'IMMORTALS   /   PATIENT MONITORING', margin: [46,22,46,0], fontSize: 8, bold: true, color: '#306953' },
+    header: { text: 'AMAR Clinical   /   Automated Medical Assessment & Recording', margin: [46,22,46,0], fontSize: 8, bold: true, color: '#006d67' },
     footer: (page,total) => ({ columns: [paragraph((preview ? 'PREVIEW   ·   ' : '') + (patient.displayId ?? patient.id)), { text: page + ' / ' + total, alignment: 'right' }],
-      margin: [46,13,46,0], fontSize: 8, color: '#50645c' }),
+      margin: [46,13,46,0], fontSize: 8, color: '#526468' }),
     styles: { title: { fontSize: 26, bold: true }, person: { fontSize: 17, margin: [0,3,0,2] },
       section: { fontSize: 17, bold: true, margin: [0,16,0,4] }, subheading: { fontSize: 11, bold: true, margin: [0,9,0,4] },
-      meta: { fontSize: 8, color: '#50645c', margin: [0,2,0,4] }, key: { bold: true }, th: { bold: true, fontSize: 8 } },
+      meta: { fontSize: 8, color: '#526468', margin: [0,2,0,4] }, key: { bold: true }, th: { bold: true, fontSize: 8 } },
     files: { record: { src: record, name: 'patient-history.json', description: 'Patient record including capture-time waveform samples and units' } }, content };
-  await pdfMake.createPdf(definition).download('Immortals-' + patient.id.replace(/[^\w.-]/g, '_') + '-history.pdf');
+  await pdfMake.createPdf(definition).download('AMAR-' + patient.id.replace(/[^\w.-]/g, '_') + '-history.pdf');
 }

@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { privatePage } from '@/server/http';
 import { WorkspaceFrame } from '@/components/workspace-frame';
-import { roleNames } from '@/lib/staff';
+import { portalNames } from '@/lib/staff';
 import { PatientDirectory } from '@/components/patient-directory';
 export default async function Dashboard() {
   const staff = await privatePage('/dashboard');
@@ -11,7 +11,7 @@ export default async function Dashboard() {
         <PatientDirectory />
       ) : (
         <section className="staff-page">
-          <h1>{roleNames[staff.role]} workspace</h1>
+          <h1>{portalNames[staff.role]}</h1>
           <p>
             {staff.name} · {staff.email}
           </p>

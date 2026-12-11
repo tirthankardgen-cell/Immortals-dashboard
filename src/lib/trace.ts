@@ -41,7 +41,7 @@ export function waveformPath(wave: Waveform | undefined, kind: TraceKind, width 
 
 // Report and screen use identical coordinates. All interpolated content is computed numeric geometry.
 export function traceSvg(plot: NonNullable<ReturnType<typeof traceGeometry>>, kind: TraceKind) {
-  const ecg = kind === 'ecg', fine = ecg ? '#f4e1e1' : '#daebe8', major = ecg ? '#e8bbbb' : '#b7d8d3';
+  const ecg = kind === 'ecg', fine = ecg ? '#f4e1e1' : '#e1f5f2', major = ecg ? '#e8bbbb' : '#a9d8d4';
   const lines: string[] = [];
   for (let x = 0; x <= plotWidth; x += 4)
     lines.push('<path d="M' + x + ' 0v160" stroke="' + (x % 20 === 0 ? major : fine) + '" stroke-width="0.65"/>');
@@ -49,5 +49,5 @@ export function traceSvg(plot: NonNullable<ReturnType<typeof traceGeometry>>, ki
   for (let i = 0; i <= divisions; i++)
     lines.push('<path d="M0 ' + (plotHeight * i / divisions).toFixed(2) + 'h800" stroke="' + (i % 5 === 0 ? major : fine) + '" stroke-width="0.65"/>');
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 160" width="800" height="160"><rect width="800" height="160" fill="#fffcfa"/>' +
-    lines.join('') + '<path d="' + plot.path + '" fill="none" stroke="' + (ecg ? '#742f42' : '#116759') + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+    lines.join('') + '<path d="' + plot.path + '" fill="none" stroke="' + (ecg ? '#742f42' : '#006d67') + '" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 }

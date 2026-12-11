@@ -17,7 +17,7 @@ import {
   type MultiFactorError,
 } from 'firebase/auth';
 import { loginAuth } from '@/lib/staff-auth';
-import { loginTitles, privateDestination, roleNames, type Role, type Staff } from '@/lib/staff';
+import { portalNames, privateDestination, roleNames, signInPortal, type Role, type Staff } from '@/lib/staff';
 import { staffRequest } from '@/lib/staff-client';
 import type { PhoneFactor } from './phone-verification';
 const PhoneVerification = dynamic(() => import('./phone-verification'), {
@@ -42,10 +42,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
   >('credentials');
   const requested = query.get('role');
   const destination = privateDestination(query.get('next'));
-  const portal: Role = requested === 'admin' || (!requested && destination.startsWith('/dashboard/admin'))
-    ? 'super_admin'
-    : requested === 'operator' || (!requested && destination.startsWith('/dashboard/operations'))
-      ? 'device_operator' : 'doctor';
+  const portal = signInPortal(requested, destination);
   const [existing, setExisting] = useState(false),
     [email, setEmail] = useState(''),
     [password, setPassword] = useState('');
@@ -185,17 +182,17 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
         ? 'Create your ' + (role === 'doctor' ? 'doctor profile' : 'staff profile')
         : step === 'email'
           ? 'Verify your work email'
-          : invite ? (existing ? 'Continue with your invitation' : 'Accept your staff invitation') : loginTitles[portal];
+          : invite ? (existing ? 'Continue with your invitation' : 'Accept your staff invitation') : portalNames[portal];
   return (
     <section className={'public-form surface' + (step === 'credentials' && !invite ? ' login-credentials' : '')}
       aria-labelledby="login-heading">
       {step === 'credentials' && !invite && (
         <div className="login-roles" role="group" aria-label="Login type">
           <button type="button" disabled={busy} aria-pressed={portal === 'doctor'} onClick={() => choosePortal('doctor')}>
-            <Stethoscope size={18} aria-hidden="true" /> Doctor
+            <Stethoscope size={18} aria-hidden="true" /> Clinical
           </button>
           <button type="button" disabled={busy} aria-pressed={portal === 'device_operator'} onClick={() => choosePortal('operator')}>
-            <Tablet size={18} aria-hidden="true" /> Operator
+            <Tablet size={18} aria-hidden="true" /> Centre
           </button>
         </div>
       )}
@@ -209,9 +206,9 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
                   ? 'Enter the work email associated with your account.'
                   : step === 'credentials'
                     ? invite ? 'Use the work email on your invitation.'
-                      : portal === 'doctor' ? 'Review patient visits and clinical reports.'
-                      : portal === 'device_operator' ? 'Manage patient intake and assigned devices.'
-                      : 'Manage clinics, staff and patient access.'
+                      : portal === 'doctor' ? 'For doctors and clinicians reviewing patient visits.'
+                      : portal === 'device_operator' ? 'For hospital and screening centre operators managing intake and devices.'
+                      : 'For the central administrator managing clinics, staff and access.'
                     : ''}
       </p>
       {step !== 'invitation' && <form onSubmit={submit}>
@@ -294,7 +291,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
       )}
       {step === 'credentials' && !invite && portal !== 'super_admin' && (
         <button className="text-button login-admin" disabled={busy} onClick={() => choosePortal('admin')}>
-          Administrator login
+          AMAR Command · Administrator sign-in
         </button>
       )}
       {step === 'invitation' && (

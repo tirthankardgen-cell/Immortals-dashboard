@@ -1,6 +1,6 @@
 # Patient history and report contract
 
-The doctor directory scrolls through every authorized patient matching the current filters. The public demo uses a separate fictional directory. Opening a patient shows **Patient profile**. The left panel switches between profile, latest readings, visit history and transcription, one view at a time. On small screens, **Menu** opens the panel. **Back to directory** sits immediately below the Immortals logo. The selected view can be bookmarked using `?section=information`, `overview`, `history` or `transcripts`. Earlier section bookmarks also open the matching view.
+The doctor directory scrolls through every authorized patient matching the current filters. The public demo uses a separate fictional directory. Opening a patient shows **Patient profile**. The left panel switches between profile, latest readings, visit history and transcription, one view at a time. On small screens, **Menu** opens the panel. **Back to directory** sits immediately below the AMAR Connect logo. The selected view can be bookmarked using `?section=information`, `overview`, `history` or `transcripts`. Earlier section bookmarks also open the matching view.
 
 Visit history groups the saved captures, care decisions and image references by monitoring session. A visit with speech links to its speaker-labelled text in **Transcription**. Records missing a session ID appear under “Session unrecorded”. A patient can have a profile alone, a single measurement, speech, care notes, images supplied to the view, or any combination.
 

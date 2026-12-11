@@ -1,9 +1,9 @@
 'use client';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Activity,
   ArrowLeft,
   ClipboardList,
   Home,
@@ -14,7 +14,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
-import { roleNames } from '@/lib/staff';
+import { portalNames, roleNames } from '@/lib/staff';
 import { staffRequest } from '@/lib/staff-client';
 import { useWorkspace } from './workspace-provider';
 import { PatientNavigation } from './patient-navigation';
@@ -25,6 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     [menu, setMenu] = useState(false),
     [error, setError] = useState('');
   const toggle = useRef<HTMLButtonElement>(null);
+  const portal = staff ? portalNames[staff.role] : 'AMAR Connect';
   function close() {
     setMenu(false);
     if (menu) toggle.current?.focus({ preventScroll: true });
@@ -86,15 +87,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {menu ? <X size={18} /> : <Menu size={18} />} Menu
         </button>
-        <span>{preview ? 'Fictional demo' : staff && roleNames[staff.role]}</span>
+        <span className="mobile-portal">
+          <Image src="/favicon.png" width={26} height={26} alt="" unoptimized />
+          {portal}
+        </span>
       </header>
       {menu && <button className="scrim" aria-label="Close navigation" onClick={close} />}
       <aside id="sidebar" className={'sidebar' + (menu ? ' open' : '')}>
         <Link className="brand" href={preview ? '/' : '/dashboard'} onNavigate={close}>
-          <span className="brand-mark">
-            <Activity size={26} />
-          </span>
-          Immortals
+          <Image src="/app-icon-192.png" width={38} height={38} alt="" unoptimized />
+          {portal}
         </Link>
         <nav aria-label={patientPage ? 'Patient record' : 'Workspace'}>
           {patientPage ? (
@@ -140,8 +142,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
         <footer className="workspace-footer">
-          <Activity size={15} />
-          Immortals <span>Patient monitoring</span>
+          AMAR Connect <span>Automated Medical Assessment &amp; Recording</span>
         </footer>
       </div>
     </>

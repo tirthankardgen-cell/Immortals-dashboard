@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Activity, ArrowLeft, ArrowRight, AudioLines, ClipboardList, HeartPulse, Radio, Stethoscope } from 'lucide-react';
+import { ArrowLeft, ArrowRight, AudioLines, ClipboardList, HeartPulse, Radio, Stethoscope } from 'lucide-react';
+import { PROJECT_NAME } from '@/lib/site-metadata';
+import { portalNames } from '@/lib/staff';
 import type { ReactNode } from 'react';
 const publicLinks = [
   ['/', 'Home'], ['/how-it-works', 'How it works'], ['/about', 'About'], ['/contact', 'Contact'],
@@ -12,11 +14,9 @@ export function PublicSite({ children, loginPage = false, current }: { children:
         Skip to content
       </a>
       <header className="public-header">
-        <Link href="/" className="public-brand">
-          <span>
-            <Activity />
-          </span>
-          Immortals
+        <Link href="/" className="public-brand" aria-label="AMAR Connect home">
+          <Image src="/amar-wordmark.png" width={576} height={119} alt="AMAR" unoptimized />
+          <span>Connect</span>
         </Link>
         {loginPage ? (
           <Link href="/" className="login-home"><ArrowLeft size={16} /> Back to home</Link>
@@ -34,7 +34,7 @@ export function PublicSite({ children, loginPage = false, current }: { children:
       </header>
       <main id="content">{children}</main>
       <footer className="public-footer">
-        <strong>Immortals</strong>
+        <strong>AMAR Connect</strong>
         <div>
           <Link href="/contact" aria-current={current === '/contact' ? 'page' : undefined}>Project contact</Link>
           <Link href="/privacy" aria-current={current === '/privacy' ? 'page' : undefined}>Privacy</Link>
@@ -49,6 +49,7 @@ export function PublicHome() {
     <PublicSite current="/">
       <section className="public-hero">
         <div>
+          <div className="product-name">Automated Medical Assessment &amp; Recording</div>
           <h1>Health screening in the field.</h1>
           <p>
             Record a patient visit offline, then bring the readings, ECG and conversation together for
@@ -70,11 +71,26 @@ export function PublicHome() {
               src="/screening-station.png"
               width={1024}
               height={600}
-              alt="Immortals touchscreen home with Start Screening, Patient Records and Device & Settings"
+              alt="AMAR touchscreen home with Start Screening, Patient Records and Device & Settings"
             />
           </div>
           <figcaption>Module 2 · Field screening touchscreen</figcaption>
         </figure>
+      </section>
+      <section className="portal-directory" aria-labelledby="portals-title">
+        <h2 id="portals-title">Choose your portal</h2>
+        <ul>
+          {[
+            [portalNames.doctor, 'Doctors and clinicians', '/login?role=doctor'],
+            ['AMAR Public Health', 'Government health departments', '/public-health'],
+            [portalNames.device_operator, 'Hospitals and screening centres', '/login?role=operator'],
+            [portalNames.super_admin, 'Central administrator', '/login?role=admin'],
+          ].map(([name, audience, href]) => (
+            <li key={href}><Link href={href}>
+              <strong>{name}</strong><small>{audience}</small><ArrowRight size={16} aria-hidden="true" />
+            </Link></li>
+          ))}
+        </ul>
       </section>
       <section className="sample-visits" aria-labelledby="sample-visits-title">
         <h2 id="sample-visits-title">Explore a fictional visit</h2>
@@ -142,11 +158,11 @@ const contents = {
     ],
   },
   about: {
-    title: 'About Immortals',
+    title: 'About AMAR',
     items: [
       [
         'Offline-first screening',
-        'Immortals is a portable health screening and patient monitoring project designed for field teams working with intermittent connectivity.',
+        `${PROJECT_NAME} supports field teams screening patients and recording visits with intermittent connectivity.`,
       ],
       [
         'The system',
@@ -184,7 +200,7 @@ export function PublicInfo({ section }: { section: keyof typeof contents | 'cont
         {section === 'contact' ? (
           <>
             <p>
-              For device and software enquiries, use the Immortals project’s GitHub channel. For patient
+              For device and software enquiries, use the AMAR project’s GitHub channel. For patient
               records or staff invitations, contact the administrator at your screening site.
             </p>
             <a className="button primary" href="https://github.com/tirthankardgen-cell/Immortals/issues">

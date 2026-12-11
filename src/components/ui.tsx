@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import Image from 'next/image';
 import { LoaderCircle, UsersRound } from 'lucide-react';
 import { useWorkspace } from './workspace-provider';
 import type { DataError } from '@/lib/firebase';
@@ -31,6 +32,7 @@ export function LoadingPanel({ label = 'Loading patient records' }: { label?: st
 }
 export function LaunchScreen() {
   return <div className="min-h-screen grid place-items-center"><div className="text-center">
-    <div className="eyebrow mint mb-5">IMMORTALS</div><LoaderCircle className="mx-auto mint animate-spin" size={22}/>
-    <p className="text-xs muted mt-5">Opening your workspace</p></div></div>;
+    <Image className="mx-auto mb-5" src="/amar-logo.png" width={256} height={107} alt="AMAR — Automated Medical Assessment & Recording" unoptimized />
+    <LoaderCircle className="mx-auto mint animate-spin" size={22}/>
+    <p className="text-xs muted mt-5">Opening AMAR Connect</p></div></div>;
 }

@@ -2,7 +2,7 @@
 
 ## Create and approve a doctor profile
 
-The sign-in screen has separate **Doctor** and **Operator** choices. A device operator uses **Operator login** for intake and assigned devices. The designated super admin selects **Administrator login**, or opens `/login?role=admin` directly. The server checks the selected login against the account's current membership. Invitation links open the role assigned by the administrator. Account recovery and invitation entry replace the login form in the same screen.
+The sign-in screen has separate **Clinical** and **Centre** choices. A device operator uses **AMAR Centre** for intake and assigned devices. The designated super admin selects **AMAR Command**, or opens `/login?role=admin` directly. The server checks the selected login against the account's current membership. Invitation links open the role assigned by the administrator. Account recovery and invitation entry replace the login form in the same screen.
 
 For first-time phone verification, select the country by name or calling code and enter the mobile number. The selector starts at India (+91) and formats the number for Firebase. After enrollment, sign in again and confirm the six-digit text message code to enter the dashboard. Returning users see the last digits of their enrolled phone. A new code can be requested after 30 seconds. The production Firebase SMS delivery policy currently enables India.
 
@@ -60,7 +60,7 @@ Run `npm run dev`. Issue the first invitation from an administrator's terminal. 
 node --env-file=.env.local scripts/bootstrap-staff.ts administrator@example.invalid http://127.0.0.1:3000 demo-immortals
 ```
 
-For a designated **existing** verified Firebase account, append its UID after the project argument. The trusted command matches its email, UID and active status, binds the first-admin record transactionally, and can be retried. The owner opens **Administrator login**, chooses **Continue with Google**, enrolls a phone with country code, and signs in again to verify the second factor. **Forgot password?** sends a recovery email for password accounts. A lost second factor requires identity verification through the organization's recovery process. [Production administrator login](https://immortals-dashboard.vercel.app/login?role=admin)
+For a designated **existing** verified Firebase account, append its UID after the project argument. The trusted command matches its email, UID and active status, binds the first-admin record transactionally, and can be retried. The owner opens **AMAR Command**, chooses **Continue with Google**, enrolls a phone with country code, and signs in again to verify the second factor. **Forgot password?** sends a recovery email for password accounts. A lost second factor requires identity verification through the organization's recovery process. [Production administrator login](https://immortals-dashboard.vercel.app/login?role=admin)
 
 ## Hosted pilot and cutover
 
