@@ -8,6 +8,7 @@ import { ref, listAll, getBytes, uploadBytes } from 'firebase/storage';
 import { deleteApp, getApps } from 'firebase-admin/app';
 import { db, bucket, staffAuth } from '../src/server/firebase.ts';
 import {
+  bootstrapExistingAdmin,
   issueInvite,
   invitation,
   startSession,
@@ -116,6 +117,16 @@ before(async () => {
 after(async () => {
   await rules?.cleanup();
   await Promise.all(getApps().map((a) => deleteApp(a)));
+});
+test('existing-account bootstrap binds the verified owner once and refuses a different identity', async () => {
+  const other = await makeUser(email('bootstrap-other'), null);
+  await rejectCode(() => bootstrapExistingAdmin(admin.email, other.uid), 'bootstrap');
+  await rejectCode(() => bootstrapExistingAdmin(other.email, other.uid), 'bootstrap');
+  await bootstrapExistingAdmin(admin.email, admin.uid);
+  await bootstrapExistingAdmin(admin.email, admin.uid);
+  assert.equal((await db().doc('staff_setup/first_admin').get()).get('uid'), admin.uid);
+  const audit = await db().collection('staff_audit').where('action', '==', 'staff.bootstrap_existing').get();
+  assert.equal(audit.docs.filter((doc) => doc.get('subject') === admin.uid).length, 1);
 });
 test('direct patient, doctor, grant, audit, counter and original access is closed, including signed-in browsers', async () => {
   for (const context of [

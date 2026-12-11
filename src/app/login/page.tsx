@@ -15,7 +15,7 @@ export default function Login() {
       <div className="login-wrap">
         {staffSignInAvailable() ? (
           <Suspense fallback={<p>Opening staff sign-in…</p>}>
-            <StaffLogin />
+            <StaffLogin tenantId={process.env.STAFF_AUTH_TENANT_ID || null} />
           </Suspense>
         ) : (
           <section className="public-form surface">

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { hostedStaffReady } from '../src/server/hosted-staff.mjs';
 import {
   doctorProfile,
   eligible,
@@ -20,6 +21,30 @@ const staff: Staff = {
   specialty: 'General practice',
   revision: 1,
 };
+test('hosted previews require their own database, bucket, auth tenant and service accounts', () => {
+  const project = 'immortals-3';
+  function configuration(staging: boolean) {
+    const account = (purpose: string) => JSON.stringify({
+      project_id: project, private_key: 'fixture',
+      client_email: `immortals-web-${staging ? 'stage' : 'prod'}-${purpose}@${project}.iam.gserviceaccount.com`,
+    });
+    return {
+      VERCEL_ENV: staging ? 'preview' : 'production', NEXT_PUBLIC_FIREBASE_PROJECT_ID: project,
+      STAFF_FIREBASE_PROJECT_ID: project, STAFF_FIRESTORE_DATABASE_ID: staging ? 'staff-staging' : '(default)',
+      STAFF_STORAGE_BUCKET: staging ? project + '-staff-staging' : project + '.firebasestorage.app',
+      STAFF_AUTH_TENANT_ID: staging ? 'staff-staging-fixture' : '',
+      STAFF_IDENTITY_CREDENTIALS: account('auth'), STAFF_RECORDS_CREDENTIALS: account('records'),
+    };
+  }
+  const prod = configuration(false), preview = configuration(true);
+  assert.ok(hostedStaffReady(prod));
+  assert.ok(hostedStaffReady(preview));
+  for (const key of ['VERCEL_ENV', 'STAFF_FIRESTORE_DATABASE_ID', 'STAFF_STORAGE_BUCKET',
+    'STAFF_AUTH_TENANT_ID', 'STAFF_IDENTITY_CREDENTIALS', 'STAFF_RECORDS_CREDENTIALS'] as const) {
+    assert.equal(hostedStaffReady({ ...preview, [key]: prod[key] }), false, key);
+    assert.equal(hostedStaffReady({ ...prod, [key]: preview[key] }), false, key);
+  }
+});
 const grant: Grant = {
   id: 'g',
   site: 'a',

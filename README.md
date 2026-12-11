@@ -62,7 +62,7 @@ Doctors review granted patient records. The PDF action appears when consent incl
 
 The standalone repository root is the Vercel project root. The public home, product pages and fictional demo are separate from protected routes under `/dashboard`. Private pages use generic metadata. Older patient bookmarks pass through staff sign-in and preserve the selected view.
 
-Use separate Firebase projects and website service identities for preview and production. Set server credentials in the host's private environment. The checked-in Firestore and Storage rules deny direct client access. Those rules deploy separately from Git and Vercel. The hosted rollout includes verification, media migration and gateway checks. [Setup, rules and cutover](docs/STAFF_ACCESS.md#hosted-pilot-and-cutover)
+Production and staging share Firebase project `immortals-3`. Production uses the original database, bucket and staff sign-in directory. The protected pilot branch uses the `staff-staging` database, a dedicated bucket, an Identity Platform tenant and separate service accounts. The public demo uses bundled fictional records. [Environment settings, administrator sign-in and release commands](docs/STAFF_ACCESS.md#hosted-pilot-and-cutover)
 
 [Website repository](https://github.com/tirthankardgen-cell/Immortals-dashboard) · [Production website](https://immortals-dashboard.vercel.app)
 

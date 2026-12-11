@@ -1,1 +1,8 @@
-{ "projects": { "default": "immortals-3" } }
+{
+  "projects": { "default": "immortals-3" },
+  "targets": {
+    "immortals-3": {
+      "storage": { "staff-staging": ["immortals-3-staff-staging"] }
+    }
+  }
+}

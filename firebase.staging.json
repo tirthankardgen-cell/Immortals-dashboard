@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    { "database": "staff-staging", "rules": "firestore.rules" }
+  ],
+  "storage": [
+    { "target": "staff-staging", "rules": "storage.rules" }
+  ]
+}

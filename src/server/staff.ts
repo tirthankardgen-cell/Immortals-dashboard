@@ -79,6 +79,7 @@ export async function requireSession(cookie?: string, role?: Role) {
     !raw ||
     raw.status === 'disabled' ||
     !roles.includes(raw.role) ||
+    (identity.firebase?.tenant || '') !== (process.env.STAFF_AUTH_TENANT_ID || '') ||
     !identity.email_verified ||
     raw.email !== identity.email?.toLowerCase()
   )
@@ -90,6 +91,52 @@ export async function requireSession(cookie?: string, role?: Role) {
 }
 function inviteRef(email: string) {
   return invites().doc(hash(email));
+}
+// Trusted bootstrap command only. Every subsequent web session still requires the owner's MFA.
+export async function bootstrapExistingAdmin(address: string, uid: string) {
+  const email = emailAddress(address);
+  const account = await staffAuth().getUser(key(uid));
+  if (account.disabled || !account.emailVerified || account.email?.toLowerCase() !== email) {
+    reject(409, 'bootstrap', 'The supplied UID must belong to the active, verified work email.');
+  }
+  const emailHash = hash(email);
+  const lock = db().doc('staff_setup/first_admin');
+  const member = people().doc(account.uid);
+  const emailIndex = db().collection('staff_emails').doc(emailHash);
+  const invitation = inviteRef(email);
+  await db().runTransaction(async (tx) => {
+    const [first, current, indexed, openInvite] = await tx.getAll(lock, member, emailIndex, invitation);
+    if (
+      (first.exists && first.get('emailHash') !== emailHash) ||
+      (first.get('uid') && first.get('uid') !== account.uid) ||
+      (indexed.exists && indexed.get('uid') !== account.uid) ||
+      (current.exists && (current.get('email') !== email ||
+        current.get('role') !== 'super_admin' || current.get('status') !== 'active'))
+    ) {
+      reject(409, 'bootstrap', 'A conflicting staff identity or membership already exists.');
+    }
+    const pending = openInvite.get('state') === 'issued';
+    if (first.get('uid') === account.uid && current.exists && indexed.exists && !pending) return;
+    tx.set(lock, {
+      emailHash, uid: account.uid,
+      ...(!first.exists ? { createdAt: FieldValue.serverTimestamp() } : {}),
+    }, { merge: true });
+    if (!current.exists) {
+      const staff: Staff = {
+        uid: account.uid, email, name: account.displayName?.trim() || email,
+        role: 'super_admin', status: 'active', sites: [],
+        specialty: '', council: '', registration: '', revision: 1,
+      };
+      tx.create(member, { ...staff, createdAt: FieldValue.serverTimestamp() });
+    }
+    if (!indexed.exists) tx.create(emailIndex, { uid: account.uid });
+    if (pending) {
+      tx.update(invitation, {
+        state: 'accepted', digest: FieldValue.delete(), acceptedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    audit(tx, 'bootstrap', 'staff.bootstrap_existing', account.uid);
+  });
 }
 function matches(raw: FirebaseFirestore.DocumentData | undefined, token: unknown) {
   if (
@@ -160,6 +207,7 @@ export async function startSession(input: Record<string, unknown>) {
   } catch {
     return reject(401, 'signin', 'Sign in again to continue.');
   }
+  if ((id.firebase?.tenant || '') !== (process.env.STAFF_AUTH_TENANT_ID || '')) return denied();
   if (!id.email || !id.email_verified)
     reject(403, 'verify_email', 'Verify your work email before signing in.');
   if (Date.now() / 1000 - id.auth_time > 300) reject(401, 'signin', 'Sign in again to continue.');

@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import {
   createUserWithEmailAndPassword,
   getMultiFactorResolver,
+  GoogleAuthProvider,
   multiFactor,
   PhoneAuthProvider,
   PhoneMultiFactorGenerator,
@@ -11,6 +12,7 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type MultiFactorResolver,
   type User,
@@ -26,7 +28,7 @@ const watchHash = (fn: () => void) => {
 function errorCode(e: unknown) {
   return e && typeof e === 'object' && 'code' in e ? String(e.code) : '';
 }
-export function StaffLogin() {
+export function StaffLogin({ tenantId }: { tenantId: string | null }) {
   const query = useSearchParams(),
     invite = useSyncExternalStore(
       watchHash,
@@ -69,7 +71,7 @@ export function StaffLogin() {
         invite,
         ...profile,
       });
-      await signOut(await loginAuth());
+      await signOut(await loginAuth(tenantId));
       setPassword('');
       location.replace(
         staff.status === 'pending' ? '/dashboard/profile' : privateDestination(query.get('next')),
@@ -80,26 +82,31 @@ export function StaffLogin() {
         return;
       }
       if (invite && errorCode(e) === 'invalid' && !profile.name) {
+        const check = await staffRequest<{ role: Role }>('/api/staff/session', {
+          action: 'invitation', email: u.email, invite,
+        });
+        setRole(check.role);
         setStep('profile');
         return;
       }
       throw e;
     }
   }
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const google = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'google';
     setBusy(true);
     setError('');
     setNote('');
     try {
-      const auth = await loginAuth();
+      const auth = await loginAuth(tenantId);
       if (step === 'recovery') {
         await sendPasswordResetEmail(auth, email);
         setNote('If this email has a staff sign-in, check the inbox for recovery instructions.');
         setStep('credentials');
       } else if (step === 'credentials') {
-        if (invite) {
+        if (invite && !google && !existing) {
           const check = await staffRequest<{ role: Role }>('/api/staff/session', {
             action: 'invitation',
             email,
@@ -108,11 +115,14 @@ export function StaffLogin() {
           setRole(check.role);
         }
         try {
-          const credential =
-            invite && !existing
+          const provider = new GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          const credential = google
+            ? await signInWithPopup(auth, provider)
+            : invite && !existing
               ? await createUserWithEmailAndPassword(auth, email, password)
               : await signInWithEmailAndPassword(auth, email, password);
-          if (!credential.user.emailVerified && invite && !existing) {
+          if (!credential.user.emailVerified && invite && !existing && !google) {
             await sendEmailVerification(credential.user);
             setNote('Check your inbox for the verification link.');
           }
@@ -176,6 +186,9 @@ export function StaffLogin() {
           'auth/email-already-in-use':
             'This email already has a sign-in. Choose “Use my existing sign-in”.',
           'auth/invalid-verification-code': 'The verification code was not accepted.',
+          'auth/popup-blocked': 'Allow the Google sign-in window and try again.',
+          'auth/popup-closed-by-user': 'The sign-in window was closed. You can try again.',
+          'auth/unauthorized-domain': 'This website domain needs to be configured for staff sign-in.',
           'auth/too-many-requests': 'Too many attempts. Try again later.',
           'auth/operation-not-allowed':
             'The sign-in provider is awaiting setup. Contact the administrator.',
@@ -289,6 +302,11 @@ export function StaffLogin() {
                           ? 'Create invited account'
                           : 'Sign in'}
           </button>
+          {step === 'credentials' && (
+            <button type="submit" value="google" formNoValidate className="button">
+              Continue with Google
+            </button>
+          )}
         </fieldset>
       </form>
       <div id="staff-recaptcha" />

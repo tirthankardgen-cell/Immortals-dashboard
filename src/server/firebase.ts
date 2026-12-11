@@ -22,7 +22,7 @@ export function projectId() {
       reject(503, 'setup', 'The local staff service requires all three Firebase emulators.');
     }
   }
-  if (process.env.VERCEL_ENV === 'preview' && id === 'immortals-3')
+  if (!id.startsWith('demo-') && !hostedStaffReady())
     reject(503, 'setup', 'The staff service configuration is unavailable.');
   return id;
 }
@@ -61,6 +61,10 @@ function app(purpose: 'identity' | 'records') {
     reject(503, 'setup', 'The staff service is awaiting configuration.');
   return initializeApp(options, name);
 }
-export const staffAuth = () => getAuth(app('identity'));
-export const db = () => getFirestore(app('records'));
+export function staffAuth() {
+  const auth = getAuth(app('identity'));
+  const tenant = process.env.STAFF_AUTH_TENANT_ID;
+  return tenant ? auth.tenantManager().authForTenant(tenant) : auth;
+}
+export const db = () => getFirestore(app('records'), process.env.STAFF_FIRESTORE_DATABASE_ID || '(default)');
 export const bucket = () => getStorage(app('records')).bucket();
