@@ -136,6 +136,11 @@ test('an issuer failure cannot record a successful sign-in', async (t) => {
   await assert.rejects(() => startSession({ idToken: token }), /Fictional issuer failure/);
   assert.equal((await signIns.get()).size, before);
 });
+test('choosing a login checks the verified membership and preserves its role', async () => {
+  const token = await idToken(admin.email);
+  await rejectCode(() => startSession({ idToken: token, loginRole: 'device_operator' }), 'login_role');
+  assert.equal((await startSession({ idToken: token, loginRole: 'super_admin' })).staff.role, 'super_admin');
+});
 test('direct patient, doctor, grant, audit, counter and original access is closed, including signed-in browsers', async () => {
   for (const context of [
     rules.unauthenticatedContext(),

@@ -5,13 +5,13 @@ import Link from 'next/link';
 import { staffSignInAvailable } from '@/server/firebase';
 export const dynamic = 'force-dynamic';
 export const metadata = {
-  title: 'Staff sign-in',
+  title: 'Doctor and operator login',
   robots: { index: false, follow: false },
   referrer: 'no-referrer' as const,
 };
 export default function Login() {
   return (
-    <PublicSite>
+    <PublicSite loginPage>
       <div className="login-wrap">
         {staffSignInAvailable() ? (
           <Suspense fallback={<p>Opening staff sign-in…</p>}>
@@ -19,7 +19,7 @@ export default function Login() {
           </Suspense>
         ) : (
           <section className="public-form surface">
-            <h1>Staff sign-in</h1>
+            <h1>Doctor and operator login</h1>
             <p>
               Staff onboarding is awaiting configuration. Your clinic administrator will provide an
               invitation when it opens.

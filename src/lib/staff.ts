@@ -1,5 +1,8 @@
 export const roles = ['super_admin', 'doctor', 'device_operator'] as const;
 export type Role = (typeof roles)[number];
+export const loginTitles: Record<Role, string> = {
+  doctor: 'Doctor login', device_operator: 'Operator login', super_admin: 'Administrator login',
+};
 export const roleNames: Record<Role, string> = {
   super_admin: 'Super admin',
   doctor: 'Doctor',

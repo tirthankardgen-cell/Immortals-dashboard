@@ -47,11 +47,21 @@ function makeReading(patientId: string): Reading | null {
 }
 function makeHistory(patientId: string): Reading[] {
   const reading = previewReading(patientId);
-  if (reading && !reading.sensors.pulse) return [reading];
-  return reading ? Array.from({ length: 2 }, (_, i) => ({ ...reading, id: 'sample-reading-'+i, submissionId: 'sample-reading-'+i, sessionId: i ? 'DEMO-EARLIER' : reading.sessionId,
-    operator: i ? 'Sample operator B' : 'Sample operator A', capturedAt: reading.capturedAt! - i * 86400000, receivedAt: reading.receivedAt! - i * 86400000, uploadedAt: reading.uploadedAt! - i * 86400000, sensors: { ...reading.sensors,
-      pulse: { ...reading.sensors.pulse!, values: { ...reading.sensors.pulse!.values,
-        heart_rate_bpm: 76+[0, 2, -1, 3, 1, -2, 0][i] } } } })) : [];
+  if (!reading) return [];
+  const pulse = reading.sensors.pulse;
+  if (!pulse) return [reading];
+  const day = 86_400_000;
+  const earlier: Reading = {
+    ...reading, id: 'sample-reading-1', submissionId: 'sample-reading-1', sessionId: 'DEMO-EARLIER',
+    operator: 'Sample operator B', capturedAt: reading.capturedAt! - day,
+    receivedAt: reading.receivedAt! - day, uploadedAt: reading.uploadedAt! - day,
+    sensors: {
+      ...reading.sensors,
+      ...(reading.sensors.gps && { gps: { status: 'no_fix', ageSeconds: null, values: {} } }),
+      pulse: { ...pulse, values: { ...pulse.values, heart_rate_bpm: 78 } },
+    },
+  };
+  return [reading, earlier];
 }
 function makeTranscripts(patientId: string): Transcript[] {
   return ['DEMO-001','DEMO-006'].includes(patientId) ? [{ id: 'sample-transcript', patientId,
@@ -69,7 +79,6 @@ const single = readings.get('DEMO-005');
 if (single) { single.sensors = { mlx: single.sensors.mlx }; single.waveforms = {}; }
 export const previewReading = (id: string) => readings.get(id) ?? null;
 const histories = new Map(previewPatients.map(p => [p.id, makeHistory(p.id)]));
-if (single) histories.set(single.patientId, [single]);
 export const previewHistory = (id: string) => histories.get(id) ?? [];
 const transcripts = new Map(previewPatients.map(p => [p.id, makeTranscripts(p.id)]));
 export const previewTranscripts = (id: string) => transcripts.get(id) ?? [];

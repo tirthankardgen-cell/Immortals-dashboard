@@ -76,7 +76,10 @@ export async function downloadReport(report: PatientReport) {
     content.push(label(visit.id ? dateLabel(session?.startedAt ?? visit.at) : 'Session unrecorded'),
       meta([visit.id && 'Session ' + visit.id, session?.deviceId, session?.mode, session?.endedAt != null && 'Ended ' + dateLabel(session.endedAt)]));
     for (const entry of visit.care) {
-      content.push(label(careTitle(entry)), meta([dateLabel(entry.at), 'Event ' + entry.id, entry.deviceId]), paragraph(entry.text),
+      const noteId = 'care-note-' + content.length;
+      content.push({ ...label(careTitle(entry)), id: noteId + '-heading' },
+        meta([dateLabel(entry.at), 'Event ' + entry.id, entry.deviceId]),
+        { ...paragraph(entry.text), id: noteId },
         meta([careMetadata(entry), entry.receivedAt != null && 'Gateway received ' + dateLabel(entry.receivedAt), entry.uploadedAt != null && 'Uploaded ' + dateLabel(entry.uploadedAt)]));
     }
     if (!visit.readings.length) content.push(paragraph('No sensor measurements recorded for this visit.', 'meta'));
@@ -116,6 +119,9 @@ export async function downloadReport(report: PatientReport) {
   const record = await dataUrl(new Blob([JSON.stringify(report)], { type: 'application/json' }));
   const definition: TDocumentDefinitions = { info: { title: 'Immortals patient history', author: 'Immortals' },
     pageSize: 'A4', pageMargins: [46,52,46,48], defaultStyle: { font: 'Record', fontSize: 9, color: '#19352e', lineHeight: 1.16 },
+    // Start each care decision with its heading, while letting a long note flow onto later pages.
+    pageBreakBefore: (node, page) => Boolean(node.id?.endsWith('-heading') &&
+      !page.getFollowingNodesOnPage().some(next => next.id === node.id?.slice(0, -'-heading'.length))),
     header: { text: 'IMMORTALS   /   PATIENT MONITORING', margin: [46,22,46,0], fontSize: 8, bold: true, color: '#306953' },
     footer: (page,total) => ({ columns: [paragraph((preview ? 'PREVIEW   ·   ' : '') + (patient.displayId ?? patient.id)), { text: page + ' / ' + total, alignment: 'right' }],
       margin: [46,13,46,0], fontSize: 8, color: '#50645c' }),

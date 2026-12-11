@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Activity, ArrowRight, ClipboardList, Radio, Stethoscope } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, ClipboardList, Radio, Stethoscope } from 'lucide-react';
 import type { ReactNode } from 'react';
-export function PublicSite({ children }: { children: ReactNode }) {
+export function PublicSite({ children, loginPage = false }: { children: ReactNode; loginPage?: boolean }) {
   return (
-    <div className="public-site">
+    <div className={loginPage ? 'public-site login-site' : 'public-site'}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
@@ -15,15 +15,21 @@ export function PublicSite({ children }: { children: ReactNode }) {
           </span>
           Immortals
         </Link>
-        <nav aria-label="Public website">
-          <Link href="/">Home</Link>
-          <Link href="/how-it-works">How it works</Link>
-          <Link href="/about">About</Link>
-          <Link href="/contact">Contact</Link>
-        </nav>
-        <Link className="button primary" href="/login">
-          Sign in <ArrowRight size={16} />
-        </Link>
+        {loginPage ? (
+          <Link href="/" className="login-home"><ArrowLeft size={16} /> Back to home</Link>
+        ) : (
+          <>
+            <nav aria-label="Public website">
+              <Link href="/">Home</Link>
+              <Link href="/how-it-works">How it works</Link>
+              <Link href="/about">About</Link>
+              <Link href="/contact">Contact</Link>
+            </nav>
+            <Link className="button primary" href="/login">
+              Sign in <ArrowRight size={16} />
+            </Link>
+          </>
+        )}
       </header>
       <main id="content">{children}</main>
       <footer className="public-footer">
@@ -31,7 +37,7 @@ export function PublicSite({ children }: { children: ReactNode }) {
         <div>
           <Link href="/contact">Project contact</Link>
           <Link href="/privacy">Privacy</Link>
-          <Link href="/demo">Fictional demo</Link>
+          {!loginPage && <Link href="/demo">Fictional demo</Link>}
         </div>
       </footer>
     </div>

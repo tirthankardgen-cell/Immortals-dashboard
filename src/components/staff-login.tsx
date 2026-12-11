@@ -1,26 +1,27 @@
 'use client';
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
+import { Stethoscope, Tablet } from 'lucide-react';
 import {
   createUserWithEmailAndPassword,
   getMultiFactorResolver,
   GoogleAuthProvider,
-  multiFactor,
-  PhoneAuthProvider,
-  PhoneMultiFactorGenerator,
-  RecaptchaVerifier,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
-  type MultiFactorResolver,
   type User,
   type MultiFactorError,
 } from 'firebase/auth';
 import { loginAuth } from '@/lib/staff-auth';
-import { privateDestination, roleNames, type Role, type Staff } from '@/lib/staff';
+import { loginTitles, privateDestination, roleNames, type Role, type Staff } from '@/lib/staff';
 import { staffRequest } from '@/lib/staff-client';
+import type { PhoneFactor } from './phone-verification';
+const PhoneVerification = dynamic(() => import('./phone-verification'), {
+  ssr: false, loading: () => <p role="status" className="public-form surface">Opening phone verification…</p>,
+});
 const watchHash = (fn: () => void) => {
   window.addEventListener('hashchange', fn);
   return () => window.removeEventListener('hashchange', fn);
@@ -36,28 +37,32 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
       () => ' ',
     ).trim();
   const [step, setStep] = useState<
-    'credentials' | 'email' | 'enroll' | 'challenge' | 'code' | 'profile' | 'recovery'
+    'credentials' | 'email' | 'profile' | 'recovery' | 'invitation'
   >('credentials');
+  const requested = query.get('role');
+  const destination = privateDestination(query.get('next'));
+  const portal: Role = requested === 'admin' || (!requested && destination.startsWith('/dashboard/admin'))
+    ? 'super_admin'
+    : requested === 'operator' || (!requested && destination.startsWith('/dashboard/operations'))
+      ? 'device_operator' : 'doctor';
   const [existing, setExisting] = useState(false),
     [email, setEmail] = useState(''),
-    [password, setPassword] = useState(''),
-    [phone, setPhone] = useState(''),
-    [code, setCode] = useState('');
+    [password, setPassword] = useState('');
   const [profile, setProfile] = useState({ name: '', specialty: '', registration: '', council: '' }),
     [role, setRole] = useState<Role>('doctor');
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [note, setNote] = useState('');
-  const [showInvitation, setShowInvitation] = useState(false),
-    [invitationLink, setInvitationLink] = useState('');
-  const user = useRef<User | null>(null),
-    challenge = useRef<MultiFactorResolver | null>(null),
-    verification = useRef(''),
-    verifier = useRef<RecaptchaVerifier | null>(null);
-  useEffect(() => () => verifier.current?.clear(), []);
-  function resetCaptcha() {
-    verifier.current?.clear();
-    verifier.current = null;
+  const [invitationLink, setInvitationLink] = useState('');
+  const user = useRef<User | null>(null);
+  const [factor, setFactor] = useState<PhoneFactor | null>(null);
+  function choosePortal(value: 'doctor' | 'operator' | 'admin') {
+    const url = new URL(location.href);
+    url.searchParams.set('role', value);
+    window.history.replaceState(null, '', url);
+    setPassword('');
+    setError('');
+    setNote('');
   }
   async function enter(u: User) {
     user.current = u;
@@ -69,16 +74,17 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
       const { staff } = await staffRequest<{ staff: Staff }>('/api/staff/session', {
         idToken: await u.getIdToken(true),
         invite,
+        ...(!invite && { loginRole: portal }),
         ...profile,
       });
       await signOut(await loginAuth(tenantId));
       setPassword('');
       location.replace(
-        staff.status === 'pending' ? '/dashboard/profile' : privateDestination(query.get('next')),
+        staff.status === 'pending' ? '/dashboard/profile' : destination,
       );
     } catch (e) {
       if (errorCode(e) === 'mfa_required') {
-        setStep('enroll');
+        setFactor({ kind: 'enroll', user: u });
         return;
       }
       if (invite && errorCode(e) === 'invalid' && !profile.name) {
@@ -129,8 +135,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
           await enter(credential.user);
         } catch (e) {
           if (errorCode(e) !== 'auth/multi-factor-auth-required') throw e;
-          challenge.current = getMultiFactorResolver(auth, e as MultiFactorError);
-          setStep('challenge');
+          setFactor({ kind: 'challenge', resolver: getMultiFactorResolver(auth, e as MultiFactorError) });
         }
       } else if (step === 'email') {
         if (!user.current) throw Error('Sign in again.');
@@ -138,41 +143,6 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
         if (!user.current.emailVerified)
           throw Error('The work email has not been verified yet. Open the link in your inbox.');
         await enter(user.current);
-      } else if (step === 'enroll' || step === 'challenge') {
-        resetCaptcha();
-        verifier.current = new RecaptchaVerifier(auth, 'staff-recaptcha', { size: 'invisible' });
-        const resolver = challenge.current,
-          hint = resolver?.hints.find((h) => h.factorId === PhoneMultiFactorGenerator.FACTOR_ID);
-        if (step === 'challenge' && !hint)
-          throw Error('No supported phone factor is available. Contact your administrator.');
-        const options =
-          step === 'challenge' && resolver && hint
-            ? { multiFactorHint: hint, session: resolver.session }
-            : { phoneNumber: phone, session: await multiFactor(user.current!).getSession() };
-        verification.current = await new PhoneAuthProvider(auth).verifyPhoneNumber(
-          options,
-          verifier.current,
-        );
-        setCode('');
-        setStep('code');
-        setNote('Enter the verification code sent to the registered phone.');
-      } else if (step === 'code') {
-        const assertion = PhoneMultiFactorGenerator.assertion(
-          PhoneAuthProvider.credential(verification.current, code),
-        );
-        if (challenge.current) {
-          const result = await challenge.current.resolveSignIn(assertion);
-          challenge.current = null;
-          await enter(result.user);
-        } else {
-          await multiFactor(user.current!).enroll(assertion, 'Staff phone');
-          await signOut(auth);
-          user.current = null;
-          setExisting(true);
-          setStep('credentials');
-          setNote('Phone enrolled. Sign in again to verify your second factor.');
-        }
-        resetCaptcha();
       } else if (step === 'profile') {
         if (!user.current) throw Error('Sign in again.');
         await enter(user.current);
@@ -185,7 +155,6 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
           'auth/weak-password': 'Use a longer password.',
           'auth/email-already-in-use':
             'This email already has a sign-in. Choose “Use my existing sign-in”.',
-          'auth/invalid-verification-code': 'The verification code was not accepted.',
           'auth/popup-blocked': 'Allow the Google sign-in window and try again.',
           'auth/popup-closed-by-user': 'The sign-in window was closed. You can try again.',
           'auth/unauthorized-domain': 'This website domain needs to be configured for staff sign-in.',
@@ -201,37 +170,50 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
       setBusy(false);
     }
   }
-  const title =
-    step === 'recovery'
+  if (factor) {
+    return <PhoneVerification factor={factor} tenantId={tenantId}
+      onVerified={async verified => { await enter(verified); setFactor(null); }}
+      onReturn={message => {
+        user.current = null; setFactor(null); setStep('credentials'); setExisting(true);
+        setError(''); setPassword(''); setNote(message || '');
+      }} />;
+  }
+  const title = step === 'invitation' ? 'Open your invitation' : step === 'recovery'
       ? 'Recover your sign-in'
       : step === 'profile'
         ? 'Create your ' + (role === 'doctor' ? 'doctor profile' : 'staff profile')
         : step === 'email'
           ? 'Verify your work email'
-          : ['enroll', 'challenge', 'code'].includes(step)
-            ? 'Verify your phone'
-            : invite && !existing
-              ? 'Accept your staff invitation'
-              : 'Staff sign-in';
+          : invite ? (existing ? 'Continue with your invitation' : 'Accept your staff invitation') : loginTitles[portal];
   return (
-    <section className="public-form surface">
-      <h1>{title}</h1>
-      <p className="muted">
-        {step === 'profile'
+    <section className={'public-form surface' + (step === 'credentials' && !invite ? ' login-credentials' : '')}
+      aria-labelledby="login-heading">
+      {step === 'credentials' && !invite && (
+        <div className="login-roles" role="group" aria-label="Login type">
+          <button type="button" disabled={busy} aria-pressed={portal === 'doctor'} onClick={() => choosePortal('doctor')}>
+            <Stethoscope size={18} aria-hidden="true" /> Doctor
+          </button>
+          <button type="button" disabled={busy} aria-pressed={portal === 'device_operator'} onClick={() => choosePortal('operator')}>
+            <Tablet size={18} aria-hidden="true" /> Operator
+          </button>
+        </div>
+      )}
+      <h1 id="login-heading">{title}</h1>
+      <p className="muted" role={step === 'credentials' && note ? 'status' : undefined}>
+        {step === 'credentials' && note ? note : step === 'invitation' ? 'Paste the invitation from your clinic administrator.' : step === 'profile'
           ? roleNames[role] + ' · Professional details'
-          : step === 'enroll'
-            ? 'Add a phone number with country code for two-step verification.'
-            : step === 'challenge'
-              ? 'Send a one-time code to your enrolled phone.'
-              : step === 'email'
+          : step === 'email'
                 ? 'Open the verification link in your inbox, then continue here.'
                 : step === 'recovery'
                   ? 'Enter the work email associated with your account.'
                   : step === 'credentials'
-                    ? 'Use the work email on your staff invitation.'
+                    ? invite ? 'Use the work email on your invitation.'
+                      : portal === 'doctor' ? 'Review patient visits and clinical reports.'
+                      : portal === 'device_operator' ? 'Manage patient intake and assigned devices.'
+                      : 'Manage clinics, staff and patient access.'
                     : ''}
       </p>
-      <form onSubmit={submit}>
+      {step !== 'invitation' && <form onSubmit={submit}>
         <fieldset disabled={busy} className="staff-fields">
           {(step === 'credentials' || step === 'recovery') && (
             <label className="field">
@@ -258,30 +240,6 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
               />
             </label>
           )}
-          {step === 'enroll' && (
-            <label className="field">
-              Phone with country code
-              <input
-                type="tel"
-                autoComplete="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </label>
-          )}
-          {step === 'code' && (
-            <label className="field">
-              Verification code
-              <input
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                required
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </label>
-          )}
           {step === 'profile' && (
             <ProfileFields value={profile} doctor={role === 'doctor'} change={setProfile} />
           )}
@@ -292,11 +250,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
                 ? 'Send recovery email'
                 : step === 'profile'
                   ? 'Create profile'
-                  : step === 'enroll' || step === 'challenge'
-                    ? 'Send verification code'
-                    : step === 'code'
-                      ? 'Confirm code'
-                      : step === 'email'
+                  : step === 'email'
                         ? 'I verified my email'
                         : invite && !existing
                           ? 'Create invited account'
@@ -308,8 +262,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
             </button>
           )}
         </fieldset>
-      </form>
-      <div id="staff-recaptcha" />
+      </form>}
       {step === 'credentials' && (
         <div className="form-actions">
           {invite && (
@@ -323,7 +276,10 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
               {existing ? 'Create invited account' : 'Use my existing sign-in'}
             </button>
           )}
-          <button
+          {!invite && <button className="text-button" disabled={busy} onClick={() => {
+            setError(''); setNote(''); setStep('invitation');
+          }}>Use an invitation</button>}
+          <button disabled={busy}
             className="text-button"
             onClick={() => {
               setStep('recovery');
@@ -334,18 +290,13 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
           </button>
         </div>
       )}
-      {step === 'credentials' && !invite && (
-        <details
-          className="invitation-help"
-          open={showInvitation}
-          onToggle={(e) => setShowInvitation(e.currentTarget.open)}
-        >
-          <summary>Create an invited staff profile</summary>
-          <p>
-            Ask your clinic administrator for a personal invitation. Doctors will enter their specialty
-            and medical registration details for review.
-          </p>
-          <form
+      {step === 'credentials' && !invite && portal !== 'super_admin' && (
+        <button className="text-button login-admin" disabled={busy} onClick={() => choosePortal('admin')}>
+          Administrator login
+        </button>
+      )}
+      {step === 'invitation' && (
+          <form className="invitation-form"
             onSubmit={(e) => {
               e.preventDefault();
               try {
@@ -359,7 +310,7 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
                 )
                   throw Error();
                 setError('');
-                setShowInvitation(false);
+                setStep('credentials');
                 setInvitationLink('');
                 setExisting(false);
                 location.hash = 'invite=' + token;
@@ -380,7 +331,6 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
             </label>
             <button className="button">Open invitation</button>
           </form>
-        </details>
       )}
       {step === 'email' && (
         <button
@@ -398,12 +348,12 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
           Resend verification email
         </button>
       )}
-      {step === 'recovery' && (
-        <button className="text-button" onClick={() => setStep('credentials')}>
+      {(step === 'recovery' || step === 'invitation') && (
+        <button className="text-button" onClick={() => { setError(''); setNote(''); setStep('credentials'); }}>
           Back to sign-in
         </button>
       )}
-      {note && (
+      {note && step !== 'credentials' && (
         <p role="status" className="save-status">
           {note}
         </p>
