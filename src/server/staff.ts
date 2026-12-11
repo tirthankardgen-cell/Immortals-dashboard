@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, type Transaction, type WriteBatch } from 'firebase-admin/firestore';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { db, staffAuth } from './firebase.ts';
 import {
@@ -20,7 +20,7 @@ const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const invites = () => db().collection('staff_invitations');
 const people = () => db().collection('staff');
 export function audit(
-  tx: Transaction,
+  tx: Transaction | WriteBatch,
   actor: string,
   action: string,
   subject: string,
@@ -221,10 +221,7 @@ export async function startSession(input: Record<string, unknown>) {
     const role = (current || invited)!.role as Role;
     if (role !== 'device_operator' && !id.firebase?.sign_in_second_factor)
       reject(403, 'mfa_required', 'Verify your second factor to continue.');
-    if (current) {
-      audit(tx, id.uid, 'staff.sign_in', id.uid);
-      return publicStaff(id.uid, current);
-    }
+    if (current) return publicStaff(id.uid, current);
     const emailRef = db().collection('staff_emails').doc(hash(email));
     if ((await tx.get(emailRef)).exists) return denied();
     const profile = doctorProfile(input, role);
@@ -249,10 +246,12 @@ export async function startSession(input: Record<string, unknown>) {
   });
   const cookie = await staffAuth().createSessionCookie(input.idToken, { expiresIn: SESSION_MS });
   const issuedAt = Date.now();
-  await db()
-    .collection('staff_sessions')
-    .doc(hash(cookie))
-    .set({ uid: staff.uid, issuedAt, expiresAt: new Date(issuedAt + SESSION_MS) });
+  const issued = db().batch();
+  issued.set(db().collection('staff_sessions').doc(hash(cookie)), {
+    uid: staff.uid, issuedAt, expiresAt: new Date(issuedAt + SESSION_MS),
+  });
+  audit(issued, staff.uid, 'staff.sign_in', staff.uid);
+  await issued.commit();
   return { staff, cookie };
 }
 export async function endSession(cookie?: string) {

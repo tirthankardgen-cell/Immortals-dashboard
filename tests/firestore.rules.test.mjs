@@ -128,6 +128,14 @@ test('existing-account bootstrap binds the verified owner once and refuses a dif
   const audit = await db().collection('staff_audit').where('action', '==', 'staff.bootstrap_existing').get();
   assert.equal(audit.docs.filter((doc) => doc.get('subject') === admin.uid).length, 1);
 });
+test('an issuer failure cannot record a successful sign-in', async (t) => {
+  const signIns = db().collection('staff_audit').where('action', '==', 'staff.sign_in');
+  const before = (await signIns.get()).size;
+  const token = await idToken(admin.email);
+  t.mock.method(staffAuth(), 'createSessionCookie', async () => { throw Error('Fictional issuer failure'); });
+  await assert.rejects(() => startSession({ idToken: token }), /Fictional issuer failure/);
+  assert.equal((await signIns.get()).size, before);
+});
 test('direct patient, doctor, grant, audit, counter and original access is closed, including signed-in browsers', async () => {
   for (const context of [
     rules.unauthenticatedContext(),
