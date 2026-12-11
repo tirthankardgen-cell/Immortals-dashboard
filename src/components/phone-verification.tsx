@@ -27,6 +27,8 @@ const messages: Record<string, string> = {
   'auth/quota-exceeded': 'SMS delivery is temporarily unavailable. Try again later or contact your administrator.',
   'auth/operation-not-allowed': 'SMS is unavailable for this number or region. Contact your administrator.',
   'auth/sms-region-not-allowed': 'SMS delivery is unavailable for this country. Contact your administrator.',
+  'mfa/cancelled': 'Request cancelled. You can request a new code.',
+  'mfa/browser-timeout': 'The browser check timed out. Request a new code to try again.',
 };
 function destination(phone?: string) {
   const last = phone?.replace(/\D/g, '').slice(-4);
@@ -41,11 +43,13 @@ export default function PhoneVerification({ factor, tenantId, onVerified, onRetu
   const [number, setNumber] = useState(''), [code, setCode] = useState('');
   const [verificationId, setVerificationId] = useState(''), [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
   const phoneField = useRef<IntlTelInputRef>(null), codeField = useRef<HTMLInputElement>(null);
   const captchaHost = useRef<HTMLDivElement>(null), verifier = useRef<RecaptchaVerifier | null>(null);
   const verifiedUser = useRef<User | null>(null);
+  const cancelSend = useRef<(() => void) | null>(null);
   const pending = useRef(false);
-  useEffect(() => () => { verifier.current?.clear(); verifier.current = null; }, []);
+  useEffect(() => () => { cancelSend.current?.(); verifier.current?.clear(); verifier.current = null; }, []);
   useEffect(() => { if (verificationId) codeField.current?.focus(); }, [verificationId]);
   useEffect(() => {
     if (!cooldown) return;
@@ -103,10 +107,17 @@ export default function PhoneVerification({ factor, tenantId, onVerified, onRetu
     captchaHost.current.replaceChildren(element);
     const current = new RecaptchaVerifier(auth, element, { size: 'invisible' });
     verifier.current = current;
+    setSending(true);
+    let timeout: number | undefined;
     try {
-      const id = await new PhoneAuthProvider(auth).verifyPhoneNumber(options, current);
+      const id = await new Promise<string>((resolve, reject) => {
+        cancelSend.current = () => reject({ code: 'mfa/cancelled' });
+        timeout = window.setTimeout(() => reject({ code: 'mfa/browser-timeout' }), 180_000);
+        new PhoneAuthProvider(auth).verifyPhoneNumber(options, current).then(resolve, reject);
+      });
       setVerificationId(id); setCode(''); setCooldown(30);
     } finally {
+      window.clearTimeout(timeout); cancelSend.current = null; setSending(false);
       if (verifier.current === current) { current.clear(); verifier.current = null; }
       element.remove();
     }
@@ -133,7 +144,8 @@ export default function PhoneVerification({ factor, tenantId, onVerified, onRetu
       <div className="mfa-step"><ShieldCheck size={19} aria-hidden="true" />Two-step verification
         <span>Step {verificationId ? '2' : '1'} of 2</span></div>
       <h1 id="mfa-heading">{verificationId ? 'Enter your code' : enrolled ? 'Verify your sign-in' : 'Verify your phone'}</h1>
-      <p className="muted">{verificationId ? 'Enter the six-digit code sent to ' + address + '.'
+      <p className="muted" aria-live="polite">{sending ? 'Complete the browser check if prompted to send your code.'
+        : verificationId ? 'Enter the six-digit code sent to ' + address + '.'
         : enrolled ? canVerify ? 'We’ll text a sign-in code to ' + address + '.' : 'Contact your administrator to recover your verification method.'
           : 'Choose your country and enter your mobile number.'}</p>
       {canVerify && <form onSubmit={submit}>
@@ -159,6 +171,7 @@ export default function PhoneVerification({ factor, tenantId, onVerified, onRetu
       </form>}
       {error && <p role="alert" className="notice">{error}</p>}
       <div className="mfa-actions">
+        {sending && <button type="button" className="text-button" onClick={() => cancelSend.current?.()}>Cancel request</button>}
         {verificationId && <button className="text-button" type="button" disabled={busy || cooldown > 0}
           onClick={() => void run(sendCode)}>{cooldown ? 'Resend in ' + cooldown + 's' : 'Resend code'}</button>}
         {verificationId && (!enrolled || hints.length > 1) && <button className="text-button" type="button" disabled={busy}

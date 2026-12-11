@@ -6,6 +6,8 @@ The sign-in screen has separate **Doctor** and **Operator** choices. A device op
 
 For first-time phone verification, select the country by name or calling code and enter the mobile number. The selector starts at India (+91) and formats the number for Firebase. After enrollment, sign in again and confirm the six-digit text message code to enter the dashboard. Returning users see the last digits of their enrolled phone. A new code can be requested after 30 seconds. The production Firebase SMS delivery policy currently enables India.
 
+Choose **Continue with Google** beside the Google G to use a Google work account. If Google opens a browser check before sending an SMS, complete it in the same tab. **Cancel request** returns to the form. A browser check that times out can be retried.
+
 1. Sign in as a super admin. Open **Staff and access → Clinics and devices** and register the clinic or camp.
 2. Choose **Invite doctor or staff**, enter the doctor's work email, select **Doctor** and assign one or more sites. Deliver the one-time link privately. It expires after seven days. Reissuing an invitation replaces the previous link.
 3. The doctor opens the link, creates a sign-in or chooses **Use my existing sign-in**, verifies the work email and enrolls a phone for MFA. After verifying the second factor, enter full name, specialty, registration number and registration authority. The doctor can edit these details under **My doctor profile**.

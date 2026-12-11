@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Activity, ArrowLeft, ArrowRight, ClipboardList, Radio, Stethoscope } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, AudioLines, ClipboardList, HeartPulse, Radio, Stethoscope } from 'lucide-react';
 import type { ReactNode } from 'react';
-export function PublicSite({ children, loginPage = false }: { children: ReactNode; loginPage?: boolean }) {
+const publicLinks = [
+  ['/', 'Home'], ['/how-it-works', 'How it works'], ['/about', 'About'], ['/contact', 'Contact'],
+] as const;
+export function PublicSite({ children, loginPage = false, current }: { children: ReactNode; loginPage?: boolean; current?: string }) {
   return (
     <div className={loginPage ? 'public-site login-site' : 'public-site'}>
       <a className="skip-link" href="#content">
@@ -20,10 +23,8 @@ export function PublicSite({ children, loginPage = false }: { children: ReactNod
         ) : (
           <>
             <nav aria-label="Public website">
-              <Link href="/">Home</Link>
-              <Link href="/how-it-works">How it works</Link>
-              <Link href="/about">About</Link>
-              <Link href="/contact">Contact</Link>
+              {publicLinks.map(([href, name]) => <Link key={href} href={href}
+                aria-current={current === href ? 'page' : undefined}>{name}</Link>)}
             </nav>
             <Link className="button primary" href="/login">
               Sign in <ArrowRight size={16} />
@@ -35,8 +36,8 @@ export function PublicSite({ children, loginPage = false }: { children: ReactNod
       <footer className="public-footer">
         <strong>Immortals</strong>
         <div>
-          <Link href="/contact">Project contact</Link>
-          <Link href="/privacy">Privacy</Link>
+          <Link href="/contact" aria-current={current === '/contact' ? 'page' : undefined}>Project contact</Link>
+          <Link href="/privacy" aria-current={current === '/privacy' ? 'page' : undefined}>Privacy</Link>
           {!loginPage && <Link href="/demo">Fictional demo</Link>}
         </div>
       </footer>
@@ -45,7 +46,7 @@ export function PublicSite({ children, loginPage = false }: { children: ReactNod
 }
 export function PublicHome() {
   return (
-    <PublicSite>
+    <PublicSite current="/">
       <section className="public-hero">
         <div>
           <h1>Health screening in the field.</h1>
@@ -74,6 +75,21 @@ export function PublicHome() {
           </div>
           <figcaption>Module 2 · Field screening touchscreen</figcaption>
         </figure>
+      </section>
+      <section className="sample-visits" aria-labelledby="sample-visits-title">
+        <h2 id="sample-visits-title">Explore a fictional visit</h2>
+        <div>
+          <Link href="/demo/patients/DEMO-001?section=history">
+            <HeartPulse aria-hidden="true" />
+            <span><strong>Readings and ECG</strong><small>Review recorded vitals, rhythm strips and care decisions across two visits.</small></span>
+            <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+          <Link href="/demo/patients/DEMO-006?section=transcripts">
+            <AudioLines aria-hidden="true" />
+            <span><strong>Transcript-only visit</strong><small>Read the speaker-labelled conversation and download the visit as a PDF.</small></span>
+            <ArrowRight size={18} aria-hidden="true" />
+          </Link>
+        </div>
       </section>
       <section className="workflow">
         <h2>From a screening visit to a patient record</h2>
@@ -162,7 +178,7 @@ const contents = {
 };
 export function PublicInfo({ section }: { section: keyof typeof contents | 'contact' }) {
   return (
-    <PublicSite>
+    <PublicSite current={'/' + section}>
       <section className="public-article">
         <h1>{section === 'contact' ? 'Contact the project' : contents[section].title}</h1>
         {section === 'contact' ? (

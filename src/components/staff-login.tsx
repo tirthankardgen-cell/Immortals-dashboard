@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { Stethoscope, Tablet } from 'lucide-react';
 import {
@@ -257,7 +258,8 @@ export function StaffLogin({ tenantId }: { tenantId: string | null }) {
                           : 'Sign in'}
           </button>
           {step === 'credentials' && (
-            <button type="submit" value="google" formNoValidate className="button">
+            <button type="submit" value="google" formNoValidate className="button google-sign-in">
+              <Image src="/google-g.png" alt="" width={20} height={20} />
               Continue with Google
             </button>
           )}
